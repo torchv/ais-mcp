@@ -21,11 +21,6 @@ export function registerAdminTools({ server, client }: ToolContext): void {
           .optional()
           .describe("Source document/folder code. Mutually exclusive with `from`."),
         to: z.string().min(1).describe("Destination path, e.g. 'team-workspace/archive/old.md'."),
-        ifMatch: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Optional ETag for optimistic concurrency control (`--if-match`)."),
       },
       annotations: DESTRUCTIVE_ANNOTATIONS,
     },

@@ -20,7 +20,6 @@ export function registerReadTools({ server, client, config }: ToolContext): void
         "List all AIS repositories (spaces/workspaces) accessible to the current token. Use this first when you do not yet know the repository name or `repoCode`.",
       inputSchema: {
         sort: z.enum(["name", "updated", "size"]).optional().describe("Sort order: `name`, `updated`, or `size`."),
-        limit: z.number().int().positive().optional().describe("Maximum number of entries to return."),
         pageNo: z.number().int().positive().optional().describe("1-based page number for pagination."),
         pageSize: z.number().int().positive().optional().describe("Page size for pagination."),
         long: z.boolean().optional().describe("Include detailed metadata columns (`-l`)."),
@@ -48,7 +47,6 @@ export function registerReadTools({ server, client, config }: ToolContext): void
           .optional()
           .describe("Stable repository code, e.g. 'TEAM_DOCS'. Mutually exclusive with `path`."),
         sort: z.enum(["name", "updated", "size"]).optional().describe("Sort order: `name`, `updated`, or `size`."),
-        limit: z.number().int().positive().optional().describe("Maximum number of entries to return."),
         pageNo: z.number().int().positive().optional().describe("1-based page number for pagination."),
         pageSize: z.number().int().positive().optional().describe("Page size for pagination."),
         long: z.boolean().optional().describe("Include detailed metadata columns (`-l`)."),

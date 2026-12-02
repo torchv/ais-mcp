@@ -2,7 +2,6 @@ import type { KbMode } from "./config.js";
 
 export interface ListReposInput {
   sort?: "name" | "updated" | "size";
-  limit?: number;
   pageNo?: number;
   pageSize?: number;
   long?: boolean;
@@ -12,7 +11,6 @@ export interface ListPathInput {
   path?: string;
   repoCode?: string;
   sort?: "name" | "updated" | "size";
-  limit?: number;
   pageNo?: number;
   pageSize?: number;
   long?: boolean;
@@ -84,14 +82,12 @@ export interface CreateDirectoryInput {
 export interface PublishInput {
   code?: string;
   name?: string;
-  ifMatch?: string;
 }
 
 export interface MoveInput {
   from?: string;
   docCode?: string;
   to: string;
-  ifMatch?: string;
 }
 
 export interface CopyInput {
@@ -168,17 +164,9 @@ function pushFlag(parts: string[], flag: string, value: string | number | undefi
   parts.push(flag, quoteAtomixArg(String(value)));
 }
 
-function validateLsPagination(label: string, input: { limit?: number; pageNo?: number; pageSize?: number }): void {
-  if (input.limit !== undefined && (input.pageNo !== undefined || input.pageSize !== undefined)) {
-    throw new Error(`${label}: \`limit\` is mutually exclusive with \`pageNo\`/\`pageSize\`.`);
-  }
-}
-
 export function buildListReposCommand(input: ListReposInput = {}): string {
-  validateLsPagination("kb_list_repos", input);
   const parts = ["kb", "ls"];
   pushFlag(parts, "--sort", input.sort);
-  pushFlag(parts, "--limit", input.limit);
   pushFlag(parts, "--page_no", input.pageNo);
   pushFlag(parts, "--page_size", input.pageSize);
   if (input.long) {
@@ -189,7 +177,6 @@ export function buildListReposCommand(input: ListReposInput = {}): string {
 
 export function buildListPathCommand(input: ListPathInput): string {
   ensureExclusiveIdentifier("kb_list_path", { path: input.path, repoCode: input.repoCode });
-  validateLsPagination("kb_list_path", input);
   const parts = ["kb", "ls"];
   if (input.path) {
     parts.push(quoteAtomixArg(input.path));
@@ -197,7 +184,6 @@ export function buildListPathCommand(input: ListPathInput): string {
     pushFlag(parts, "--repo-code", input.repoCode);
   }
   pushFlag(parts, "--sort", input.sort);
-  pushFlag(parts, "--limit", input.limit);
   pushFlag(parts, "--page_no", input.pageNo);
   pushFlag(parts, "--page_size", input.pageSize);
   if (input.long) {
@@ -359,7 +345,6 @@ export function buildPublishCommand(input: PublishInput): string {
   const parts = ["kb", "publish"];
   pushFlag(parts, "--doc-code", input.code);
   pushFlag(parts, "--name", input.name);
-  pushFlag(parts, "--if-match", input.ifMatch);
   return parts.join(" ");
 }
 
@@ -369,7 +354,6 @@ export function buildMoveCommand(input: MoveInput): string {
   pushFlag(parts, "--from", input.from);
   pushFlag(parts, "--doc-code", input.docCode);
   pushFlag(parts, "--to", input.to);
-  pushFlag(parts, "--if-match", input.ifMatch);
   return parts.join(" ");
 }
 
