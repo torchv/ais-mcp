@@ -9,9 +9,9 @@ import {
 } from "./common.js";
 
 const MODE_SUMMARY = {
-  readonly: "Allowed subcommands in current `readonly` mode: ls, tree, search, cat, render, download_link, help.",
+  readonly: "Allowed subcommands in current `readonly` mode: ls, tree, search, cat, download_link, help.",
   write:
-    "Allowed subcommands in current `write` mode: ls, tree, search, cat, render, download_link, help, write, edit, mkdir, cp, publish.",
+    "Allowed subcommands in current `write` mode: ls, tree, search, cat, download_link, help, write, edit, mkdir, cp, publish.",
   admin:
     "Allowed subcommands in current `admin` mode: all Atomix kb commands including mv and rm.",
 } as const;

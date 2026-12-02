@@ -188,7 +188,6 @@ npm run start:http
 * `kb_search`
 * `kb_search_ontology` (search `AIS-Ontology` business concepts, relations, and rules)
 * `kb_read_document`
-* `kb_render_link`
 * `kb_get_download_link`
 * `kb_download_file`
 * `kb_help`

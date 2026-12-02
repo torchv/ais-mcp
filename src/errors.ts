@@ -63,9 +63,11 @@ const RECOVERY_HINTS: Record<string, string> = {
   conflict:
     "A concurrent modification or version conflict occurred. Re-read the latest document content with `kb_read_document` before retrying.",
   file_processing:
-    "The document is still being processed asynchronously. Wait a few seconds and retry `kb_read_document`.",
+    "The document is currently being parsed or processed asynchronously. Wait a few seconds and retry `kb_read_document` (do not treat this as a permanent failure).",
   file_not_ready:
     "The document has not finished initializing yet. Wait a few seconds and retry `kb_read_document`.",
+  file_process_failed:
+    "Document processing failed permanently in AIS. Do not retry `kb_read_document`; inform the user to inspect or re-upload the document.",
 };
 
 export function getRecoveryHint(errorCode?: string, reason?: string): string | undefined {

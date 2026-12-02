@@ -111,7 +111,6 @@ const READONLY_SUBCOMMANDS = new Set([
   "tree",
   "search",
   "cat",
-  "render",
   "download_link",
   "help",
   "--help",
@@ -261,13 +260,6 @@ export function buildReadDocumentCommand(input: ReadDocumentInput): string {
     parts.push("--for-edit");
   }
   return parts.join(" ");
-}
-
-export function buildRenderLinkCommand(codes: string[]): string {
-  if (!codes.length) {
-    throw new Error("kb_render_link requires at least one document code.");
-  }
-  return `kb render ${quoteAtomixArg(codes.join(","))}`;
 }
 
 export function buildDownloadLinkCommand(input: DownloadLinkInput): string {

@@ -5,7 +5,6 @@ import {
   buildListPathCommand,
   buildListReposCommand,
   buildReadDocumentCommand,
-  buildRenderLinkCommand,
   buildSearchCommand,
   buildSearchOntologyCommand,
   buildTreeCommand,
@@ -183,20 +182,6 @@ export function registerReadTools({ server, client, config }: ToolContext): void
       annotations: READONLY_ANNOTATIONS,
     },
     async (input) => runAtomixCommand(client, () => buildReadDocumentCommand(input)),
-  );
-
-  server.registerTool(
-    "kb_render_link",
-    {
-      title: "Render Clickable AIS Document Links",
-      description:
-        "Convert one or more AIS document codes into clickable UI links (`kb render`). Call this ONLY at the end of a task for documents you actually cite in the final answer.",
-      inputSchema: {
-        codes: z.array(z.string().min(1)).min(1).describe("Non-empty list of AIS document codes to render as links."),
-      },
-      annotations: READONLY_ANNOTATIONS,
-    },
-    async ({ codes }) => runAtomixCommand(client, () => buildRenderLinkCommand(codes)),
   );
 
   server.registerTool(

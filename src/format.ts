@@ -113,16 +113,6 @@ export function compactAtomixResult(response: unknown): unknown {
     return pickDefined(inner, ["code", "fileName", "downloadUrl", "extractIs", "expireAt", "ttlSeconds"]);
   }
 
-  if (command === "render" && inner) {
-    const out = pickDefined(inner, ["items", "links", "documents", "fail_codes", "fail_count"]);
-    if (Object.keys(out).length === 0 && typeof inner.outputContent === "string") {
-      out.outputContent = inner.outputContent;
-    } else if (!out.items && !out.links && !out.documents && typeof inner.outputContent === "string") {
-      out.outputContent = inner.outputContent;
-    }
-    return out;
-  }
-
   if (inner) {
     const cleanedInner = (pruneEmpty(inner) as Record<string, unknown> | undefined) ?? {};
     delete cleanedInner.command;
