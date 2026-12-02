@@ -88,3 +88,64 @@ test("compactAtomixResult removes redundant outputContent from ls and download_l
   assert.equal("outputContent" in dlCompact, false);
   assert.equal(dlCompact.downloadUrl, "https://bot.torchv.com/dl/ticket");
 });
+
+test("compactAtomixResult preserves snake_case download_link fields including download_url", () => {
+  const dlSnakeRaw = {
+    success: true,
+    command: "download_link",
+    data: {
+      command: "download_link",
+      code: "D2",
+      file_name: "report.pdf",
+      download_url: "https://bot.torchv.com/dl/snake-ticket",
+      extract_is: false,
+      expire_at: "2026-12-02T14:00:00Z",
+      ttl_seconds: 300,
+      outputContent: "https://bot.torchv.com/dl/snake-ticket",
+    },
+  };
+  const compact = compactAtomixResult(dlSnakeRaw) as Record<string, unknown>;
+  assert.equal(compact.code, "D2");
+  assert.equal(compact.file_name, "report.pdf");
+  assert.equal(compact.download_url, "https://bot.torchv.com/dl/snake-ticket");
+  assert.equal(compact.extract_is, false);
+  assert.equal(compact.expire_at, "2026-12-02T14:00:00Z");
+  assert.equal(compact.ttl_seconds, 300);
+  assert.equal("outputContent" in compact, false);
+});
+
+test("compactAtomixResult preserves help payload for cat, ls, and download_link --help", () => {
+  for (const cmd of ["cat", "ls", "download_link"]) {
+    const raw = {
+      success: true,
+      command: cmd,
+      data: {
+        command: cmd,
+        usage: `kb ${cmd} [options]`,
+        detail: `Detailed help for ${cmd}`,
+        outputContent: `Usage: kb ${cmd} [options]\nDetailed help for ${cmd}`,
+      },
+    };
+    const compact = compactAtomixResult(raw) as Record<string, unknown>;
+    assert.equal(compact.command, cmd);
+    assert.equal(compact.usage, `kb ${cmd} [options]`);
+    assert.equal(compact.detail, `Detailed help for ${cmd}`);
+    assert.equal(compact.outputContent, `Usage: kb ${cmd} [options]\nDetailed help for ${cmd}`);
+  }
+});
+
+test("compactAtomixResult does not map search operation_source to top-level path", () => {
+  const raw = {
+    success: true,
+    command: "search",
+    operation_source: "AIS",
+    data: {
+      command: "search",
+      hits: [{ code: "D1", title: "AIS Overview" }],
+      outputContent: '[{"code":"D1"}]',
+    },
+  };
+  const compact = compactAtomixResult(raw) as Record<string, unknown>;
+  assert.equal("path" in compact, false);
+  assert.deepEqual(compact.hits, [{ code: "D1", title: "AIS Overview" }]);
+});

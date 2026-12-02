@@ -155,3 +155,73 @@ test("kb_execute_command enforces mode allowlist and kb_edit_document surfaces A
     await conn.close();
   }
 });
+
+test("removed parameters return targeted migration errors with isError=true without breaking normal calls", async () => {
+  const executed: string[] = [];
+  const conn = await connectTestClient("readonly", async (command) => {
+    executed.push(command);
+    return { success: true, data: { entries: [] } };
+  });
+
+  try {
+    const { tools } = await conn.client.listTools();
+    const listReposSchema = tools.find((t) => t.name === "kb_list_repos")?.inputSchema as { properties?: Record<string, unknown> };
+    const listPathSchema = tools.find((t) => t.name === "kb_list_path")?.inputSchema as { properties?: Record<string, unknown> };
+    const searchSchema = tools.find((t) => t.name === "kb_search")?.inputSchema as { properties?: Record<string, unknown> };
+    assert.equal("limit" in (listReposSchema.properties ?? {}), false);
+    assert.equal("sort" in (listReposSchema.properties ?? {}), false);
+    assert.equal("limit" in (listPathSchema.properties ?? {}), false);
+    assert.equal("sort" in (listPathSchema.properties ?? {}), false);
+    assert.equal("page" in (searchSchema.properties ?? {}), false);
+    assert.equal("pageSize" in (searchSchema.properties ?? {}), false);
+
+    const cases: Array<{ name: string; args: Record<string, unknown>; expected: RegExp }> = [
+      { name: "kb_list_repos", args: { limit: 10 }, expected: /limit.*pageNo.*pageSize/ },
+      { name: "kb_list_repos", args: { sort: "updated" }, expected: /sort.*removed/ },
+      { name: "kb_list_path", args: { repoCode: "R1", limit: 10 }, expected: /limit.*pageNo.*pageSize/ },
+      { name: "kb_list_path", args: { repoCode: "R1", sort: "name" }, expected: /sort.*removed/ },
+      { name: "kb_search", args: { query: "AIS", page: 2 }, expected: /page.*topk/ },
+      { name: "kb_search", args: { query: "AIS", pageSize: 20 }, expected: /pageSize.*topk/ },
+    ];
+
+    for (const tc of cases) {
+      const res = await conn.client.callTool({ name: tc.name, arguments: tc.args });
+      assert.equal(res.isError, true, `${tc.name} with ${JSON.stringify(tc.args)} should fail`);
+      const text = (res.content as Array<{ type: string; text?: string }>)[0]?.text ?? "";
+      assert.match(text, tc.expected);
+    }
+    assert.equal(executed.length, 0);
+
+    const okList = await conn.client.callTool({
+      name: "kb_list_repos",
+      arguments: { pageNo: 1, pageSize: 20 },
+    });
+    assert.equal(okList.isError, undefined);
+    const okSearch = await conn.client.callTool({
+      name: "kb_search",
+      arguments: { query: "AIS", topk: 5 },
+    });
+    assert.equal(okSearch.isError, undefined);
+    assert.equal(executed.length, 2);
+  } finally {
+    await conn.close();
+  }
+
+  const writeExecuted: string[] = [];
+  const writeConn = await connectTestClient("write", async (command) => {
+    writeExecuted.push(command);
+    return { success: true };
+  });
+  try {
+    const writeDraft = await writeConn.client.callTool({
+      name: "kb_write_document",
+      arguments: { name: "repo/doc.md", html: "<p>hi</p>", status: "draft" },
+    });
+    assert.equal(writeDraft.isError, true);
+    const writeDraftText = (writeDraft.content as Array<{ type: string; text?: string }>)[0]?.text ?? "";
+    assert.match(writeDraftText, /status.*removed|draft.*not supported/i);
+    assert.equal(writeExecuted.length, 0);
+  } finally {
+    await writeConn.close();
+  }
+});

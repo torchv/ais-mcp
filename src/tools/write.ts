@@ -15,35 +15,41 @@ export function registerWriteTools({ server, client }: ToolContext): void {
       title: "Create New AIS Document",
       description:
         "Create and immediately publish a NEW AIS document (`kb write`). New documents are published on creation (AIS does not keep drafts via `kb write`). Only use when the target document does not yet exist — do NOT use to overwrite existing docs (use `kb_edit_document` instead). Provide EITHER `name` OR `repoCode`+`path`. IMPORTANT: `html` MUST be valid HTML (e.g. `<h1>Title</h1><p>...</p>`), NOT Markdown.",
-      inputSchema: {
-        name: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Full target path including repo, e.g. 'team-workspace/reports/q1.md'. Mutually exclusive with `repoCode`+`path`."),
-        repoCode: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Target repository code. Must be paired with `path` and mutually exclusive with `name`."),
-        path: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Document path within `repoCode`, e.g. 'reports/q1.md'. Must be paired with `repoCode`."),
-        html: z
-          .string()
-          .min(1)
-          .describe("Document body in HTML format (e.g. `<h1>Summary</h1><p>Content</p>`). Use HTML `<table>` for tables, NOT Markdown."),
-        status: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Optional legacy status field; AIS always publishes newly created documents immediately."),
-      },
+      inputSchema: z
+        .object({
+          name: z
+            .string()
+            .min(1)
+            .optional()
+            .describe("Full target path including repo, e.g. 'team-workspace/reports/q1.md'. Mutually exclusive with `repoCode`+`path`."),
+          repoCode: z
+            .string()
+            .min(1)
+            .optional()
+            .describe("Target repository code. Must be paired with `path` and mutually exclusive with `name`."),
+          path: z
+            .string()
+            .min(1)
+            .optional()
+            .describe("Document path within `repoCode`, e.g. 'reports/q1.md'. Must be paired with `repoCode`."),
+          html: z
+            .string()
+            .min(1)
+            .describe("Document body in HTML format (e.g. `<h1>Summary</h1><p>Content</p>`). Use HTML `<table>` for tables, NOT Markdown."),
+        })
+        .passthrough(),
       annotations: WRITE_ANNOTATIONS,
     },
-    async (input) => runAtomixCommand(client, () => buildWriteDocumentCommand(input)),
+    async (input) =>
+      runAtomixCommand(client, () => {
+        const raw = input as Record<string, unknown>;
+        if (raw.status !== undefined) {
+          throw new Error(
+            'kb_write_document: parameter `status` has been removed because AIS always publishes newly created documents immediately (`status: "draft"` is not supported). Omit `status`.',
+          );
+        }
+        return buildWriteDocumentCommand(input);
+      }),
   );
 
   server.registerTool(

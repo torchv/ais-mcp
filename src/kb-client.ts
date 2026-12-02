@@ -1,6 +1,7 @@
+import { randomBytes } from "node:crypto";
 import { createWriteStream, openAsBlob } from "node:fs";
-import { mkdir, stat } from "node:fs/promises";
-import { basename, dirname } from "node:path";
+import { link, mkdir, rename, stat, unlink } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
@@ -256,9 +257,34 @@ async function writeStreamToFile(source: Readable, outputPath: string, overwrite
       callback(null, chunk);
     },
   });
-  const destination = createWriteStream(outputPath, { flags: overwrite ? "w" : "wx" });
-  await pipeline(source, counter, destination);
-  return byteCount;
+  const targetDir = dirname(outputPath);
+  const tempPath = join(targetDir, `.ais-download-${process.pid}-${randomBytes(6).toString("hex")}.tmp`);
+  try {
+    const destination = createWriteStream(tempPath, { flags: "wx" });
+    await pipeline(source, counter, destination);
+    if (overwrite) {
+      await rename(tempPath, outputPath);
+    } else {
+      try {
+        await link(tempPath, outputPath);
+        await unlink(tempPath);
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "EEXIST") {
+          throw new Error(`Download target already exists: ${outputPath}`);
+        }
+        if (code === "EPERM" || code === "ENOTSUP" || code === "ENOSYS") {
+          await rename(tempPath, outputPath);
+        } else {
+          throw error;
+        }
+      }
+    }
+    return byteCount;
+  } catch (error) {
+    await unlink(tempPath).catch(() => {});
+    throw error;
+  }
 }
 
 async function resolveDownloadPath(localPath: string, suggestedName: string, overwrite: boolean): Promise<string> {

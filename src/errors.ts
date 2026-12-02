@@ -68,6 +68,8 @@ const RECOVERY_HINTS: Record<string, string> = {
     "The document has not finished initializing yet. Wait a few seconds and retry `kb_read_document`.",
   file_process_failed:
     "Document processing failed permanently in AIS. Do not retry `kb_read_document`; inform the user to inspect or re-upload the document.",
+  document_not_editable:
+    "Attachment or non-page files cannot be edited directly. Read the content with `kb_read_document` (without `forEdit: true`), then create a new document via `kb_write_document`.",
 };
 
 export function getRecoveryHint(errorCode?: string, reason?: string): string | undefined {

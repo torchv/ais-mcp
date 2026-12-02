@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -100,6 +100,34 @@ test("KbClient.downloadFile saves valid JSON attachment and decodes Chinese file
           () => client.downloadFile({ code: "ERR_DOC", localPath: dir }),
           /API error payload.*kb_get_download_link/s,
         );
+      },
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("KbClient.downloadFile preserves existing file and cleans up temp file when stream aborts mid-download", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ais-mcp-dl-abort-"));
+  const targetPath = join(dir, "report.txt");
+  await writeFile(targetPath, "original-local-report", "utf8");
+  try {
+    await withMockServer(
+      (_req, res) => {
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "application/octet-stream");
+        res.setHeader("Content-Disposition", 'attachment; filename="report.txt"');
+        res.setHeader("Content-Length", "10000");
+        res.write("partial-corrupted-data");
+        res.destroy();
+      },
+      async (baseUrl) => {
+        const client = makeClient(baseUrl);
+        await assert.rejects(() =>
+          client.downloadFile({ code: "BROKEN_DOC", localPath: targetPath, overwrite: true }),
+        );
+        assert.equal(await readFile(targetPath, "utf8"), "original-local-report");
+        assert.deepEqual(await readdir(dir), ["report.txt"]);
       },
     );
   } finally {

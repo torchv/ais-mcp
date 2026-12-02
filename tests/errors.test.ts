@@ -98,3 +98,28 @@ test("unwrapAtomixExecuteResponse preserves errorDetails and matches recovery hi
     },
   );
 });
+
+test("unwrapAtomixExecuteResponse surfaces document_not_editable recovery hint", () => {
+  const payload = {
+    code: 500,
+    msg: "操作失败",
+    data: {
+      success: false,
+      command: "edit",
+      errorCode: "document_not_editable",
+      errorMessage: "attachment cannot be edited",
+    },
+  };
+
+  assert.throws(
+    () => unwrapAtomixExecuteResponse(payload, "kb edit ..."),
+    (error: unknown) => {
+      assert.ok(error instanceof AtomixCommandError);
+      assert.equal(error.errorCode, "document_not_editable");
+      assert.match(error.message, /kb_read_document/);
+      assert.match(error.message, /forEdit: true/);
+      assert.match(error.message, /kb_write_document/);
+      return true;
+    },
+  );
+});

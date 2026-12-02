@@ -73,8 +73,8 @@ test("quoteAtomixArg round-trips HTML, quotes, backslashes, and newlines through
 
 test("buildListReposCommand and buildListPathCommand support pagination and long format", () => {
   assert.equal(
-    buildListReposCommand({ sort: "updated", pageNo: 2, pageSize: 10, long: true }),
-    "kb ls --sort updated --page_no 2 --page_size 10 -l",
+    buildListReposCommand({ pageNo: 2, pageSize: 10, long: true }),
+    "kb ls --page_no 2 --page_size 10 -l",
   );
   assert.equal(
     buildListPathCommand({ repoCode: "TEAM_DOCS", pageNo: 1, pageSize: 50 }),
@@ -96,6 +96,14 @@ test("buildSearchCommand and buildSearchOntologyCommand enforce constraints", ()
   assert.throws(() => buildSearchCommand({ query: "x", repo: "a", repoCode: "b" }), /mutually exclusive/);
   assert.throws(() => buildSearchCommand({ query: "x", docCode: "1", codes: ["2"] }), /mutually exclusive/);
   assert.throws(() => buildSearchCommand({ query: "x", topk: 51 }), /exceed 50/);
+  assert.doesNotThrow(() => buildSearchCommand({ query: "x", path: "a".repeat(256), file: "b".repeat(256) }));
+  assert.doesNotThrow(() => buildSearchCommand({ query: "x", path: `  ${"a".repeat(256)}  ` }));
+  assert.throws(() => buildSearchCommand({ query: "x", path: "a".repeat(257) }), /`path` cannot exceed 256/);
+  assert.throws(() => buildSearchCommand({ query: "x", file: "b".repeat(257) }), /`file` cannot exceed 256/);
+  assert.throws(() => buildSearchCommand({ query: "x", file: "??9*.pdf" }), /\?.*wildcard/);
+  assert.throws(() => buildSearchCommand({ query: "x", file: "a*b*c.pdf" }), /multi-star/);
+  assert.throws(() => buildSearchCommand({ query: "x", file: "report.*" }), /extension/);
+  assert.doesNotThrow(() => buildSearchCommand({ query: "x", file: "*合同*.pdf" }));
 });
 
 test("buildReadDocumentCommand validates slice exclusivity", () => {

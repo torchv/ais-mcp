@@ -42,6 +42,10 @@ function tryJsonLikeString(value: unknown): boolean {
   return (trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"));
 }
 
+function isHelpPayload(inner: Record<string, unknown>): boolean {
+  return pruneEmpty(inner.usage) !== undefined || pruneEmpty(inner.detail) !== undefined;
+}
+
 /**
  * Compacts a successful `AtomixCommandExecuteResp` into a concise, LLM-friendly payload:
  * - strips null/empty fields and redundant wrapper keys
@@ -61,6 +65,14 @@ export function compactAtomixResult(response: unknown): unknown {
   const opTarget = typeof response.operation_target === "string" && response.operation_target.trim()
     ? response.operation_target.trim()
     : undefined;
+
+  if (inner && isHelpPayload(inner)) {
+    const out = pickDefined(inner, ["command", "usage", "detail", "outputContent"]);
+    if (!out.command && command) {
+      out.command = command;
+    }
+    return out;
+  }
 
   if (command === "cat" && inner) {
     const out: Record<string, unknown> = {
@@ -110,7 +122,19 @@ export function compactAtomixResult(response: unknown): unknown {
   }
 
   if (command === "download_link" && inner) {
-    return pickDefined(inner, ["code", "fileName", "downloadUrl", "extractIs", "expireAt", "ttlSeconds"]);
+    return pickDefined(inner, [
+      "code",
+      "fileName",
+      "file_name",
+      "downloadUrl",
+      "download_url",
+      "extractIs",
+      "extract_is",
+      "expireAt",
+      "expire_at",
+      "ttlSeconds",
+      "ttl_seconds",
+    ]);
   }
 
   if (inner) {
@@ -127,7 +151,7 @@ export function compactAtomixResult(response: unknown): unknown {
       delete cleanedInner.outputContent;
     }
 
-    if (opSource && !cleanedInner.path && !cleanedInner.operation_source) {
+    if (command !== "search" && opSource && !cleanedInner.path && !cleanedInner.operation_source) {
       cleanedInner.path = opSource;
     }
     if (opTarget && !cleanedInner.targetPath && !cleanedInner.operation_target) {

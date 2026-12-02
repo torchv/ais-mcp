@@ -1,7 +1,6 @@
 import type { KbMode } from "./config.js";
 
 export interface ListReposInput {
-  sort?: "name" | "updated" | "size";
   pageNo?: number;
   pageSize?: number;
   long?: boolean;
@@ -10,7 +9,6 @@ export interface ListReposInput {
 export interface ListPathInput {
   path?: string;
   repoCode?: string;
-  sort?: "name" | "updated" | "size";
   pageNo?: number;
   pageSize?: number;
   long?: boolean;
@@ -60,7 +58,6 @@ export interface WriteDocumentInput {
   repoCode?: string;
   path?: string;
   html: string;
-  status?: string;
 }
 
 export interface EditDocumentInput {
@@ -166,7 +163,6 @@ function pushFlag(parts: string[], flag: string, value: string | number | undefi
 
 export function buildListReposCommand(input: ListReposInput = {}): string {
   const parts = ["kb", "ls"];
-  pushFlag(parts, "--sort", input.sort);
   pushFlag(parts, "--page_no", input.pageNo);
   pushFlag(parts, "--page_size", input.pageSize);
   if (input.long) {
@@ -183,7 +179,6 @@ export function buildListPathCommand(input: ListPathInput): string {
   } else {
     pushFlag(parts, "--repo-code", input.repoCode);
   }
-  pushFlag(parts, "--sort", input.sort);
   pushFlag(parts, "--page_no", input.pageNo);
   pushFlag(parts, "--page_size", input.pageSize);
   if (input.long) {
@@ -199,6 +194,37 @@ export function buildTreeCommand(input: TreeInput): string {
   return parts.join(" ");
 }
 
+function validateSearchFilePattern(rawFile: string): void {
+  const glob = rawFile.trim();
+  if (!glob) {
+    return;
+  }
+  if (glob.includes("?")) {
+    throw new Error(
+      "kb_search: `file` does not support `?` wildcard. Supported forms: `*.ext`, `name.ext`, `prefix*.ext`, `*suffix.ext`, `*part*.ext`, `prefix*`, `*suffix`, `*part*`.",
+    );
+  }
+  const collapsed = glob.replace(/\*+/g, "*");
+  if (collapsed === "*" || collapsed === "*.*") {
+    return;
+  }
+  const lastDot = collapsed.lastIndexOf(".");
+  const hasDot = lastDot >= 0 && lastDot < collapsed.length - 1;
+  const suffixPart = hasDot ? collapsed.slice(lastDot + 1) : "";
+  if (hasDot && suffixPart.includes("*")) {
+    throw new Error(
+      "kb_search: `file` does not support wildcards in the file extension (e.g. `report.*`). Supported forms: `*.ext`, `name.ext`, `prefix*.ext`, `*suffix.ext`, `*part*.ext`, `prefix*`, `*suffix`, `*part*`.",
+    );
+  }
+  const targetPart = hasDot ? collapsed.slice(0, lastDot) : collapsed;
+  const core = targetPart.replace(/^\*+|\*+$/g, "");
+  if (core.includes("*")) {
+    throw new Error(
+      "kb_search: `file` does not support multi-star patterns (e.g. `a*b*c.pdf`). Supported forms: `*.ext`, `name.ext`, `prefix*.ext`, `*suffix.ext`, `*part*.ext`, `prefix*`, `*suffix`, `*part*`.",
+    );
+  }
+}
+
 export function buildSearchCommand(input: SearchInput, defaultRepoCode?: string): string {
   if (input.repoCode && input.repo) {
     throw new Error("kb_search: `repoCode` and `repo` are mutually exclusive. Provide at most one.");
@@ -208,6 +234,15 @@ export function buildSearchCommand(input: SearchInput, defaultRepoCode?: string)
   }
   if (input.topk !== undefined && input.topk > 50) {
     throw new Error("kb_search: `topk` cannot exceed 50 (Atomix server maximum).");
+  }
+  if (input.path !== undefined && input.path.trim().length > 256) {
+    throw new Error("kb_search: `path` cannot exceed 256 characters.");
+  }
+  if (input.file !== undefined) {
+    if (input.file.trim().length > 256) {
+      throw new Error("kb_search: `file` cannot exceed 256 characters.");
+    }
+    validateSearchFilePattern(input.file);
   }
 
   const parts = ["kb", "search", "--query", quoteAtomixArg(input.query)];
@@ -288,7 +323,6 @@ export function buildWriteDocumentCommand(input: WriteDocumentInput): string {
   pushFlag(parts, "--repo-code", input.repoCode);
   pushFlag(parts, "--path", input.path);
   pushFlag(parts, "--content", input.html);
-  pushFlag(parts, "--status", input.status);
   return parts.join(" ");
 }
 

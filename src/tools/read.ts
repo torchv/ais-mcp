@@ -11,6 +11,28 @@ import {
 } from "../commands.js";
 import { READONLY_ANNOTATIONS, runAtomixCommand, type ToolContext } from "./common.js";
 
+function assertNoRemovedParams(
+  toolName: string,
+  input: Record<string, unknown>,
+  removed: Record<string, string>,
+): void {
+  for (const [param, guidance] of Object.entries(removed)) {
+    if (input[param] !== undefined) {
+      throw new Error(`${toolName}: parameter \`${param}\` has been removed. ${guidance}`);
+    }
+  }
+}
+
+const LIST_REMOVED_PARAMS: Record<string, string> = {
+  limit: "Use `pageNo` and `pageSize` for pagination instead.",
+  sort: "Sorting is no longer supported.",
+};
+
+const SEARCH_REMOVED_PARAMS: Record<string, string> = {
+  page: "Search pagination parameters (`page`, `pageSize`) are no longer supported; use `topk` (1-50) instead.",
+  pageSize: "Search pagination parameters (`page`, `pageSize`) are no longer supported; use `topk` (1-50) instead.",
+};
+
 export function registerReadTools({ server, client, config }: ToolContext): void {
   server.registerTool(
     "kb_list_repos",
@@ -18,15 +40,20 @@ export function registerReadTools({ server, client, config }: ToolContext): void
       title: "List Accessible AIS Repositories",
       description:
         "List all AIS repositories (spaces/workspaces) accessible to the current token. Use this first when you do not yet know the repository name or `repoCode`.",
-      inputSchema: {
-        sort: z.enum(["name", "updated", "size"]).optional().describe("Sort order: `name`, `updated`, or `size`."),
-        pageNo: z.number().int().positive().optional().describe("1-based page number for pagination."),
-        pageSize: z.number().int().positive().optional().describe("Page size for pagination."),
-        long: z.boolean().optional().describe("Include detailed metadata columns (`-l`)."),
-      },
+      inputSchema: z
+        .object({
+          pageNo: z.number().int().positive().optional().describe("1-based page number for pagination."),
+          pageSize: z.number().int().positive().optional().describe("Page size for pagination."),
+          long: z.boolean().optional().describe("Include detailed metadata columns (`-l`)."),
+        })
+        .passthrough(),
       annotations: READONLY_ANNOTATIONS,
     },
-    async (input) => runAtomixCommand(client, () => buildListReposCommand(input)),
+    async (input) =>
+      runAtomixCommand(client, () => {
+        assertNoRemovedParams("kb_list_repos", input, LIST_REMOVED_PARAMS);
+        return buildListReposCommand(input);
+      }),
   );
 
   server.registerTool(
@@ -35,25 +62,30 @@ export function registerReadTools({ server, client, config }: ToolContext): void
       title: "List AIS Directory Contents",
       description:
         "List child folders and documents under a repository or folder path. Provide EITHER `path` (e.g. 'team-workspace/docs') OR `repoCode` (e.g. 'TEAM_DOCS'), not both.",
-      inputSchema: {
-        path: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Repository or folder path, e.g. 'team-workspace/docs'. Mutually exclusive with `repoCode`."),
-        repoCode: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Stable repository code, e.g. 'TEAM_DOCS'. Mutually exclusive with `path`."),
-        sort: z.enum(["name", "updated", "size"]).optional().describe("Sort order: `name`, `updated`, or `size`."),
-        pageNo: z.number().int().positive().optional().describe("1-based page number for pagination."),
-        pageSize: z.number().int().positive().optional().describe("Page size for pagination."),
-        long: z.boolean().optional().describe("Include detailed metadata columns (`-l`)."),
-      },
+      inputSchema: z
+        .object({
+          path: z
+            .string()
+            .min(1)
+            .optional()
+            .describe("Repository or folder path, e.g. 'team-workspace/docs'. Mutually exclusive with `repoCode`."),
+          repoCode: z
+            .string()
+            .min(1)
+            .optional()
+            .describe("Stable repository code, e.g. 'TEAM_DOCS'. Mutually exclusive with `path`."),
+          pageNo: z.number().int().positive().optional().describe("1-based page number for pagination."),
+          pageSize: z.number().int().positive().optional().describe("Page size for pagination."),
+          long: z.boolean().optional().describe("Include detailed metadata columns (`-l`)."),
+        })
+        .passthrough(),
       annotations: READONLY_ANNOTATIONS,
     },
-    async (input) => runAtomixCommand(client, () => buildListPathCommand(input)),
+    async (input) =>
+      runAtomixCommand(client, () => {
+        assertNoRemovedParams("kb_list_path", input, LIST_REMOVED_PARAMS);
+        return buildListPathCommand(input);
+      }),
   );
 
   server.registerTool(
@@ -65,7 +97,12 @@ export function registerReadTools({ server, client, config }: ToolContext): void
       inputSchema: {
         path: z.string().min(1).describe("Repository or folder path, e.g. 'team-workspace/docs/'."),
         depth: z.number().int().positive().optional().describe("Maximum traversal depth (e.g. 2)."),
-        limit: z.number().int().positive().optional().describe("Maximum number of nodes to return."),
+        limit: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe("Maximum number of child entries returned per parent directory (not total tree nodes)."),
       },
       annotations: READONLY_ANNOTATIONS,
     },
@@ -78,57 +115,63 @@ export function registerReadTools({ server, client, config }: ToolContext): void
       title: "Search AIS Knowledge Base",
       description:
         "Search document content across accessible AIS repositories. Ideal when you know the topic but not the file name. Use `kb_search_ontology` instead when looking up business concepts, entity relations, metrics, or rules in AIS-Ontology.",
-      inputSchema: {
-        query: z.string().min(1).describe("Search query keywords or natural-language question."),
-        repoCode: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Filter by stable repository code. Mutually exclusive with `repo`."),
-        repo: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Filter by repository name. Mutually exclusive with `repoCode`."),
-        path: z
-          .string()
-          .min(1)
-          .optional()
-          .describe(
-            "Restrict search by folder path (pushed down to index-level `pathTitle` contains filter). With `repo`/`repoCode`, pass an in-repo path like 'docs/process'; without `repo`/`repoCode`, prefix with repo name or code like 'team-workspace/docs/process'.",
-          ),
-        file: z
-          .string()
-          .min(1)
-          .optional()
-          .describe(
-            "Restrict search by file glob pattern (pushed down to index-level `suffix`/`title` filters), e.g. '*.pdf', 'readme.md', '*合同*.pdf'.",
-          ),
-        docCode: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Restrict search to a single document code. Mutually exclusive with `codes`."),
-        codes: z
-          .array(z.string().min(1))
-          .min(1)
-          .optional()
-          .describe("Restrict search to multiple document codes. Mutually exclusive with `docCode`."),
-        mode: z
-          .enum(["lex", "sem", "hybrid"])
-          .optional()
-          .describe("Retrieval mode: `lex` (keyword), `sem` (semantic), or `hybrid` (recommended)."),
-        topk: z
-          .number()
-          .int()
-          .positive()
-          .max(50)
-          .optional()
-          .describe("Maximum number of hits to return (1-50, server default 20)."),
-      },
+      inputSchema: z
+        .object({
+          query: z.string().min(1).describe("Search query keywords or natural-language question."),
+          repoCode: z
+            .string()
+            .min(1)
+            .optional()
+            .describe("Filter by stable repository code. Mutually exclusive with `repo`."),
+          repo: z
+            .string()
+            .min(1)
+            .optional()
+            .describe("Filter by repository name. Mutually exclusive with `repoCode`."),
+          path: z
+            .string()
+            .min(1)
+            .optional()
+            .describe(
+              "Restrict search by folder path (pushed down to index-level `pathTitle` contains filter). With `repo`/`repoCode`, pass an in-repo path like 'docs/process'; without `repo`/`repoCode`, prefix with repo name or code like 'team-workspace/docs/process'.",
+            ),
+          file: z
+            .string()
+            .min(1)
+            .optional()
+            .describe(
+              "Restrict search by file pattern (pushed down to index-level `suffix`/`title` filters). Supported forms: `*.ext`, `name.ext`, `prefix*.ext`, `*suffix.ext`, `*part*.ext`, `prefix*`, `*suffix`, `*part*` (case-insensitive). Wildcard `?` and multi-star patterns like `??9*.pdf` or `a*b*c.pdf` are NOT supported.",
+            ),
+          docCode: z
+            .string()
+            .min(1)
+            .optional()
+            .describe("Restrict search to a single document code. Mutually exclusive with `codes`."),
+          codes: z
+            .array(z.string().min(1))
+            .min(1)
+            .optional()
+            .describe("Restrict search to multiple document codes. Mutually exclusive with `docCode`."),
+          mode: z
+            .enum(["lex", "sem", "hybrid"])
+            .optional()
+            .describe("Retrieval mode: `lex` (keyword), `sem` (semantic), or `hybrid` (recommended)."),
+          topk: z
+            .number()
+            .int()
+            .positive()
+            .max(50)
+            .optional()
+            .describe("Maximum number of hits to return (1-50, server default 20)."),
+        })
+        .passthrough(),
       annotations: READONLY_ANNOTATIONS,
     },
-    async (input) => runAtomixCommand(client, () => buildSearchCommand(input, config.defaultRepoCode)),
+    async (input) =>
+      runAtomixCommand(client, () => {
+        assertNoRemovedParams("kb_search", input, SEARCH_REMOVED_PARAMS);
+        return buildSearchCommand(input, config.defaultRepoCode);
+      }),
   );
 
   server.registerTool(
@@ -152,7 +195,7 @@ export function registerReadTools({ server, client, config }: ToolContext): void
     {
       title: "Read AIS Document",
       description:
-        "Read the content of a specific AIS document (`kb cat`). Provide EITHER `code` (strongly preferred) OR `name` (e.g. 'repo/path/doc.md'), not both. By default returns a reading view (HTML converted to Markdown) up to 500 lines; if `truncated: true` or `has_more: true`, call again with `range: next_range` to read remaining lines. Before calling `kb_edit_document`, set `forEdit: true` to confirm the latest editable source (prioritizes edit/draft state and raw HTML; may fall back to published version or Markdown, always logically the latest).",
+        "Read the content of a specific AIS document (`kb cat`). Provide EITHER `code` (strongly preferred) OR `name` (e.g. 'repo/path/doc.md'), not both. By default returns a reading view (HTML converted to Markdown) up to 500 lines; only when `has_more: true` and `next_range` is present, call again with `range: next_range` to continue reading forward (`tail` may return `truncated: true, has_more: false` without `next_range`, in which case no forward continuation is needed). Before calling `kb_edit_document`, set `forEdit: true` to confirm the latest editable source (prioritizes edit/draft state and raw HTML; may fall back to published version or Markdown, always logically the latest).",
       inputSchema: {
         code: z
           .string()
