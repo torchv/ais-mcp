@@ -74,9 +74,13 @@ Browser DevTools → Network → Inspect request → Copy token
 ## ⚙️ Optional Configuration
 
 ```bash
-export KB_MODE="readonly"   # readonly | write | admin
+export KB_MODE="readonly"             # readonly | write | admin
 export KB_TIMEOUT_SECONDS="30"
 export KB_DEFAULT_REPO_CODE="TEAM_DOCS"
+export KB_ATOMIX_SCOPE_ID="scope-id"  # Automatically sets X-Atomix-Scope-Id header
+export KB_APP_ID="app-id"             # Optional app context header (appId)
+export KB_THREAD_ID="thread-id"       # Optional app context header (threadId)
+export KB_TASK_ID="task-id"           # Optional app context header (taskId)
 export KB_EXTRA_HEADERS_JSON='{"x-foo":"bar"}'
 ```
 
@@ -182,17 +186,19 @@ npm run start:http
 * `kb_list_path`
 * `kb_tree`
 * `kb_search`
+* `kb_search_ontology` (search `AIS-Ontology` business concepts, relations, and rules)
 * `kb_read_document`
 * `kb_render_link`
-* `kb_download_file`
 * `kb_get_download_link`
+* `kb_download_file`
+* `kb_help`
 
 ---
 
 ### ✏️ Write
 
 * `kb_write_document`
-* `kb_patch_document`
+* `kb_edit_document` (exact string replacement; replaces legacy `kb_patch_document`)
 * `kb_create_directory`
 * `kb_copy_document`
 * `kb_publish_document`
@@ -204,6 +210,12 @@ npm run start:http
 
 * `kb_move_document`
 * `kb_delete_document`
+
+---
+
+### 🧰 Fallback Tool (gated by `KB_MODE`)
+
+* `kb_execute_command` (execute raw `kb ...` commands within the current mode's allowlist)
 
 ---
 

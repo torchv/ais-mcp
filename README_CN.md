@@ -76,9 +76,13 @@ AIS → 管理中心 → 开放密钥 → 创建密钥
 ## ⚙️ 可选配置
 
 ```bash
-export KB_MODE="readonly"   # readonly | write | admin
+export KB_MODE="readonly"             # readonly | write | admin
 export KB_TIMEOUT_SECONDS="30"
 export KB_DEFAULT_REPO_CODE="TEAM_DOCS"
+export KB_ATOMIX_SCOPE_ID="scope-id"  # 自动注入 X-Atomix-Scope-Id 请求头
+export KB_APP_ID="app-id"             # 可选，应用上下文请求头 appId
+export KB_THREAD_ID="thread-id"       # 可选，应用上下文请求头 threadId
+export KB_TASK_ID="task-id"           # 可选，应用上下文请求头 taskId
 export KB_EXTRA_HEADERS_JSON='{"x-foo":"bar"}'
 ```
 
@@ -144,7 +148,7 @@ npm run start:http
       "command": "npx",
       "args": ["-y", "@torchv-team/ais-mcp"],
       "env": {
-        "KB_EXECUTE_URL": "https://https://bot.torchv.com",
+        "KB_EXECUTE_URL": "https://bot.torchv.com",
         "KB_TOKEN": "your-token",
         "KB_MODE": "readonly"
       }
@@ -178,15 +182,17 @@ npm run start:http
 * `kb_list_path`
 * `kb_tree`
 * `kb_search`
+* `kb_search_ontology`（检索 `AIS-Ontology` 业务本体、关系与规则）
 * `kb_read_document`
 * `kb_render_link`
-* `kb_download_file`
 * `kb_get_download_link`
+* `kb_download_file`
+* `kb_help`
 
 ### ✏️ Write
 
 * `kb_write_document`
-* `kb_patch_document`
+* `kb_edit_document`（精确文本替换，替代旧版 `kb_patch_document`）
 * `kb_create_directory`
 * `kb_copy_document`
 * `kb_publish_document`
@@ -196,6 +202,10 @@ npm run start:http
 
 * `kb_move_document`
 * `kb_delete_document`
+
+### 🧰 兜底工具（按 `KB_MODE` 自动白名单门控）
+
+* `kb_execute_command`（直接执行原生 `kb ...` 命令，受当前权限模式限制）
 
 ---
 

@@ -1,3 +1,49 @@
+import type { KbMode } from "./config.js";
+
+export interface ListReposInput {
+  sort?: "name" | "updated" | "size";
+  limit?: number;
+  pageNo?: number;
+  pageSize?: number;
+  long?: boolean;
+}
+
+export interface ListPathInput {
+  path?: string;
+  repoCode?: string;
+  sort?: "name" | "updated" | "size";
+  limit?: number;
+  pageNo?: number;
+  pageSize?: number;
+  long?: boolean;
+}
+
+export interface TreeInput {
+  path: string;
+  depth?: number;
+  limit?: number;
+}
+
+export interface SearchInput {
+  query: string;
+  repoCode?: string;
+  repo?: string;
+  path?: string;
+  file?: string;
+  docCode?: string;
+  codes?: string[];
+  mode?: "lex" | "sem" | "hybrid";
+  topk?: number;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface SearchOntologyInput {
+  query: string;
+  topk?: number;
+  mode?: "lex" | "sem" | "hybrid";
+}
+
 export interface ReadDocumentInput {
   code?: string;
   name?: string;
@@ -7,15 +53,9 @@ export interface ReadDocumentInput {
   lineNumbers?: boolean;
 }
 
-export interface SearchInput {
-  query: string;
-  repoCode?: string;
-  path?: string;
-  file?: string;
-  docCode?: string;
-  codes?: string[];
-  mode?: "lex" | "sem" | "hybrid";
-  topk?: number;
+export interface DownloadLinkInput {
+  code: string;
+  extractIs?: boolean;
 }
 
 export interface WriteDocumentInput {
@@ -24,6 +64,14 @@ export interface WriteDocumentInput {
   path?: string;
   html: string;
   status?: string;
+}
+
+export interface EditDocumentInput {
+  code?: string;
+  name?: string;
+  oldString: string;
+  newString: string;
+  replaceAll?: boolean;
 }
 
 export interface CreateDirectoryInput {
@@ -57,18 +105,59 @@ export interface DeleteInput {
   docCode?: string;
 }
 
-function shellQuote(value: string): string {
+const READONLY_SUBCOMMANDS = new Set([
+  "ls",
+  "tree",
+  "search",
+  "cat",
+  "render",
+  "download_link",
+  "help",
+  "--help",
+  "-h",
+]);
+
+const WRITE_SUBCOMMANDS = new Set([
+  ...READONLY_SUBCOMMANDS,
+  "write",
+  "edit",
+  "mkdir",
+  "cp",
+  "publish",
+]);
+
+const ADMIN_SUBCOMMANDS = new Set([
+  ...WRITE_SUBCOMMANDS,
+  "mv",
+  "rm",
+]);
+
+const MODE_ALLOWED_SUBCOMMANDS: Record<KbMode, Set<string>> = {
+  readonly: READONLY_SUBCOMMANDS,
+  write: WRITE_SUBCOMMANDS,
+  admin: ADMIN_SUBCOMMANDS,
+};
+
+/**
+ * Quotes an argument for AIS Atomix CommandLineTokenizer.
+ *
+ * Atomix CommandLineTokenizer treats backslash (`\`) as an escape character even inside single quotes.
+ * Always wrapping non-trivial values in double quotes with `\\` and `\"` escaping preserves backslashes,
+ * single quotes, double quotes, newlines, and HTML attributes losslessly.
+ */
+export function quoteAtomixArg(value: string): string {
   if (/^[A-Za-z0-9_./,:=@-]+$/.test(value)) {
     return value;
   }
-  return `'${value.replace(/'/g, `'\"'\"'`)}'`;
+  const escaped = value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  return `"${escaped}"`;
 }
 
 function ensureExclusiveIdentifier(label: string, values: Record<string, string | undefined>): void {
-  const provided = Object.entries(values).filter(([, value]) => value);
+  const provided = Object.entries(values).filter(([, value]) => Boolean(value?.trim()));
   if (provided.length !== 1) {
     const options = Object.keys(values).join(", ");
-    throw new Error(`${label} requires exactly one of: ${options}.`);
+    throw new Error(`${label} requires exactly one of: ${options}. Provide one and omit the other.`);
   }
 }
 
@@ -76,39 +165,81 @@ function pushFlag(parts: string[], flag: string, value: string | number | undefi
   if (value === undefined || value === "") {
     return;
   }
-  parts.push(flag, shellQuote(String(value)));
+  parts.push(flag, quoteAtomixArg(String(value)));
 }
 
-export function buildListReposCommand(sort?: string, limit?: number): string {
+export function buildListReposCommand(input: ListReposInput = {}): string {
   const parts = ["kb", "ls"];
-  pushFlag(parts, "--sort", sort);
-  pushFlag(parts, "--limit", limit);
+  pushFlag(parts, "--sort", input.sort);
+  pushFlag(parts, "--limit", input.limit);
+  pushFlag(parts, "--page_no", input.pageNo);
+  pushFlag(parts, "--page_size", input.pageSize);
+  if (input.long) {
+    parts.push("-l");
+  }
   return parts.join(" ");
 }
 
-export function buildListPathCommand(path: string, sort?: string, limit?: number): string {
-  const parts = ["kb", "ls", shellQuote(path)];
-  pushFlag(parts, "--sort", sort);
-  pushFlag(parts, "--limit", limit);
+export function buildListPathCommand(input: ListPathInput): string {
+  ensureExclusiveIdentifier("kb_list_path", { path: input.path, repoCode: input.repoCode });
+  const parts = ["kb", "ls"];
+  if (input.path) {
+    parts.push(quoteAtomixArg(input.path));
+  } else {
+    pushFlag(parts, "--repo-code", input.repoCode);
+  }
+  pushFlag(parts, "--sort", input.sort);
+  pushFlag(parts, "--limit", input.limit);
+  pushFlag(parts, "--page_no", input.pageNo);
+  pushFlag(parts, "--page_size", input.pageSize);
+  if (input.long) {
+    parts.push("-l");
+  }
   return parts.join(" ");
 }
 
-export function buildTreeCommand(path: string, depth?: number, limit?: number): string {
-  const parts = ["kb", "tree", shellQuote(path)];
-  pushFlag(parts, "--depth", depth);
-  pushFlag(parts, "--limit", limit);
+export function buildTreeCommand(input: TreeInput): string {
+  const parts = ["kb", "tree", quoteAtomixArg(input.path)];
+  pushFlag(parts, "--depth", input.depth);
+  pushFlag(parts, "--limit", input.limit);
   return parts.join(" ");
 }
 
 export function buildSearchCommand(input: SearchInput, defaultRepoCode?: string): string {
-  const parts = ["kb", "search", "--query", shellQuote(input.query)];
-  pushFlag(parts, "--repo-code", input.repoCode ?? defaultRepoCode);
+  if (input.repoCode && input.repo) {
+    throw new Error("kb_search: `repoCode` and `repo` are mutually exclusive. Provide at most one.");
+  }
+  if (input.docCode && input.codes?.length) {
+    throw new Error("kb_search: `docCode` and `codes` are mutually exclusive. Provide at most one.");
+  }
+  if (input.topk !== undefined && input.topk > 50) {
+    throw new Error("kb_search: `topk` cannot exceed 50 (Atomix server maximum).");
+  }
+
+  const parts = ["kb", "search", "--query", quoteAtomixArg(input.query)];
+  if (input.repo) {
+    pushFlag(parts, "--repo", input.repo);
+  } else {
+    pushFlag(parts, "--repo-code", input.repoCode ?? defaultRepoCode);
+  }
   pushFlag(parts, "--path", input.path);
   pushFlag(parts, "--file", input.file);
   pushFlag(parts, "--doc-code", input.docCode);
   if (input.codes?.length) {
     pushFlag(parts, "--codes", input.codes.join(","));
   }
+  pushFlag(parts, "--mode", input.mode);
+  pushFlag(parts, "--topk", input.topk);
+  pushFlag(parts, "--page", input.page);
+  pushFlag(parts, "--page-size", input.pageSize);
+  return parts.join(" ");
+}
+
+export function buildSearchOntologyCommand(input: SearchOntologyInput): string {
+  if (input.topk !== undefined && input.topk > 50) {
+    throw new Error("kb_search_ontology: `topk` cannot exceed 50 (Atomix server maximum).");
+  }
+  const parts = ["kb", "search", "--ontology", quoteAtomixArg(input.query)];
   pushFlag(parts, "--mode", input.mode);
   pushFlag(parts, "--topk", input.topk);
   return parts.join(" ");
@@ -130,16 +261,32 @@ export function buildReadDocumentCommand(input: ReadDocumentInput): string {
 
 export function buildRenderLinkCommand(codes: string[]): string {
   if (!codes.length) {
-    throw new Error("kb_render_link requires at least one code.");
+    throw new Error("kb_render_link requires at least one document code.");
   }
-  return `kb render ${shellQuote(codes.join(","))}`;
+  return `kb render ${quoteAtomixArg(codes.join(","))}`;
+}
+
+export function buildDownloadLinkCommand(input: DownloadLinkInput): string {
+  const parts = ["kb", "download_link", "--code", quoteAtomixArg(input.code)];
+  if (input.extractIs !== undefined) {
+    parts.push("--extract-is", input.extractIs ? "true" : "false");
+  }
+  return parts.join(" ");
+}
+
+export function buildHelpCommand(): string {
+  return "kb help";
 }
 
 export function buildWriteDocumentCommand(input: WriteDocumentInput): string {
-  const hasName = Boolean(input.name);
-  const hasRepoPath = Boolean(input.repoCode && input.path);
+  const hasName = Boolean(input.name?.trim());
+  const hasRepoPath = Boolean(input.repoCode?.trim() && input.path?.trim());
+  const hasPartialRepoPath = Boolean(input.repoCode?.trim()) !== Boolean(input.path?.trim());
+  if (hasPartialRepoPath) {
+    throw new Error("kb_write_document: `repoCode` and `path` must be provided together.");
+  }
   if (hasName === hasRepoPath) {
-    throw new Error("kb_write_document requires either name or repoCode+path.");
+    throw new Error("kb_write_document requires either `name` (e.g. 'repo/dir/doc.md') OR both `repoCode` + `path`.");
   }
 
   const parts = ["kb", "write"];
@@ -151,24 +298,43 @@ export function buildWriteDocumentCommand(input: WriteDocumentInput): string {
   return parts.join(" ");
 }
 
-export function buildPatchDocumentCommand(patch: string): string {
-  const normalizedPatch = patch.replace(/\r\n/g, "\n").trim();
-  if (!normalizedPatch) {
-    throw new Error("kb_patch_document requires a non-empty patch.");
+export function buildEditDocumentCommand(input: EditDocumentInput): string {
+  ensureExclusiveIdentifier("kb_edit_document", { code: input.code, name: input.name });
+  if (!input.oldString) {
+    throw new Error("kb_edit_document: `oldString` must be non-empty.");
+  }
+  if (input.oldString === input.newString) {
+    throw new Error("kb_edit_document: `oldString` and `newString` are identical; no change to apply.");
   }
 
-  return `kb edit --patch\n${normalizedPatch}`;
+  const parts = ["kb", "edit"];
+  pushFlag(parts, "--code", input.code);
+  pushFlag(parts, "--name", input.name);
+  parts.push("--old-string", quoteAtomixArg(input.oldString));
+  parts.push("--new-string", quoteAtomixArg(input.newString));
+  if (input.replaceAll !== undefined) {
+    parts.push("--replace-all", input.replaceAll ? "true" : "false");
+  }
+  return parts.join(" ");
 }
 
 export function buildCreateDirectoryCommand(input: CreateDirectoryInput): string {
+  const hasName = Boolean(input.name?.trim());
+  const hasRepoPath = Boolean(input.repoCode?.trim() && input.path?.trim());
+  const hasPartialRepoPath = Boolean(input.repoCode?.trim()) !== Boolean(input.path?.trim());
+  if (hasPartialRepoPath) {
+    throw new Error("kb_create_directory: `repoCode` and `path` must be provided together.");
+  }
+  if (hasName === hasRepoPath) {
+    throw new Error("kb_create_directory requires either `name` (e.g. 'repo/dir/') OR both `repoCode` + `path`.");
+  }
+
   const parts = ["kb", "mkdir"];
   if (input.name) {
-    parts.push(shellQuote(input.name));
-  } else if (input.repoCode && input.path) {
+    parts.push(quoteAtomixArg(input.name));
+  } else {
     pushFlag(parts, "--repo-code", input.repoCode);
     pushFlag(parts, "--path", input.path);
-  } else {
-    throw new Error("kb_create_directory requires either name or repoCode+path.");
   }
 
   if (input.parents) {
@@ -189,12 +355,7 @@ export function buildPublishCommand(input: PublishInput): string {
 }
 
 export function buildMoveCommand(input: MoveInput): string {
-  const hasFrom = Boolean(input.from);
-  const hasDocCode = Boolean(input.docCode);
-  if (hasFrom === hasDocCode) {
-    throw new Error("kb_move_document requires either from or docCode, but not both.");
-  }
-
+  ensureExclusiveIdentifier("kb_move_document", { from: input.from, docCode: input.docCode });
   const parts = ["kb", "mv"];
   pushFlag(parts, "--from", input.from);
   pushFlag(parts, "--doc-code", input.docCode);
@@ -203,12 +364,7 @@ export function buildMoveCommand(input: MoveInput): string {
 }
 
 export function buildCopyCommand(input: CopyInput): string {
-  const hasFrom = Boolean(input.from);
-  const hasDocCode = Boolean(input.docCode);
-  if (hasFrom === hasDocCode) {
-    throw new Error("kb_copy_document requires either from or docCode, but not both.");
-  }
-
+  ensureExclusiveIdentifier("kb_copy_document", { from: input.from, docCode: input.docCode });
   const parts = ["kb", "cp"];
   pushFlag(parts, "--from", input.from);
   pushFlag(parts, "--doc-code", input.docCode);
@@ -220,17 +376,39 @@ export function buildCopyCommand(input: CopyInput): string {
 }
 
 export function buildDeleteCommand(input: DeleteInput): string {
-  const hasPath = Boolean(input.path);
-  const hasDocCode = Boolean(input.docCode);
-  if (hasPath === hasDocCode) {
-    throw new Error("kb_delete_document requires either path or docCode, but not both.");
-  }
-
+  ensureExclusiveIdentifier("kb_delete_document", { path: input.path, docCode: input.docCode });
   const parts = ["kb", "rm"];
   if (input.path) {
-    parts.push(shellQuote(input.path));
+    parts.push(quoteAtomixArg(input.path));
   } else {
     pushFlag(parts, "--doc-code", input.docCode);
   }
   return parts.join(" ");
+}
+
+export function validateRawCommandForMode(rawCommand: string, mode: KbMode): string {
+  const normalized = rawCommand.trim();
+  if (!normalized) {
+    throw new Error("kb_execute_command requires a non-empty `kb ...` command string.");
+  }
+
+  const tokens = normalized.split(/\s+/);
+  const prefix = tokens[0]?.toLowerCase();
+  const subcommand = tokens[1]?.toLowerCase();
+
+  if (prefix !== "kb" || !subcommand) {
+    throw new Error(
+      'kb_execute_command only accepts commands starting with "kb <subcommand> ...". Example: "kb ls" or "kb help".',
+    );
+  }
+
+  const allowed = MODE_ALLOWED_SUBCOMMANDS[mode];
+  if (!allowed.has(subcommand)) {
+    const allowedList = Array.from(allowed).join(", ");
+    throw new Error(
+      `Command "kb ${subcommand}" is not permitted in KB_MODE="${mode}". Allowed subcommands in this mode: ${allowedList}.`,
+    );
+  }
+
+  return normalized;
 }

@@ -67,15 +67,27 @@ function parseExtraHeaders(rawHeaders: string | undefined): Record<string, strin
   return headers;
 }
 
+function setHeaderIfAbsent(headers: Record<string, string>, headerName: string, rawValue: string | undefined): void {
+  const value = rawValue?.trim();
+  if (!value) {
+    return;
+  }
+  const targetLower = headerName.toLowerCase();
+  const exists = Object.keys(headers).some((key) => key.toLowerCase() === targetLower);
+  if (!exists) {
+    headers[headerName] = value;
+  }
+}
+
 function missingTokenGuidance(): string {
   return [
     "Missing KB_TOKEN.",
-    "Recommended: in AIS, open 管理中心 -> 开放密钥 -> 创建密钥 and grant the KB execute capability, then export KB_TOKEN.",
+    "Recommended: in AIS, open 管理中心 -> 开放密钥 -> 创建密钥, grant 原子性(AIS原子命令) permission, and export KB_TOKEN.",
     "Temporary fallback: in a logged-in AIS web session, inspect a KB request and copy the token header value.",
   ].join(" ");
 }
 
-function normalizeExecuteUrl(rawUrl: string): string {
+export function normalizeExecuteUrl(rawUrl: string): string {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
@@ -112,11 +124,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): KbConfig {
     throw new Error(missingTokenGuidance());
   }
 
+  const extraHeaders = parseExtraHeaders(env.KB_EXTRA_HEADERS_JSON);
+  setHeaderIfAbsent(extraHeaders, "X-Atomix-Scope-Id", env.KB_ATOMIX_SCOPE_ID);
+  setHeaderIfAbsent(extraHeaders, "appId", env.KB_APP_ID);
+  setHeaderIfAbsent(extraHeaders, "threadId", env.KB_THREAD_ID);
+  setHeaderIfAbsent(extraHeaders, "taskId", env.KB_TASK_ID);
+
   return {
     executeUrl: normalizeExecuteUrl(rawExecuteUrl),
     token,
     timeoutMs: parseTimeoutMs(env.KB_TIMEOUT_SECONDS),
-    extraHeaders: parseExtraHeaders(env.KB_EXTRA_HEADERS_JSON),
+    extraHeaders,
     defaultRepoCode: env.KB_DEFAULT_REPO_CODE?.trim() || undefined,
     mode: parseMode(env.KB_MODE?.trim()),
   };

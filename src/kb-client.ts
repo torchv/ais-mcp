@@ -2,6 +2,7 @@ import { openAsBlob } from "node:fs";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import type { KbConfig } from "./config.js";
+import { unwrapApiEnvelope, unwrapAtomixExecuteResponse } from "./errors.js";
 
 export interface UploadFileInput {
   localPath: string;
@@ -23,11 +24,6 @@ export interface DownloadFileResult {
   contentType: string;
 }
 
-export interface DownloadLinkInput {
-  code: string;
-  extractIs?: boolean;
-}
-
 export class KbClient {
   constructor(private readonly config: KbConfig) {}
 
@@ -39,13 +35,14 @@ export class KbClient {
       },
       body: JSON.stringify({ command }),
     });
-    return readJsonOrText(response, "KB execute");
+    const body = await readJsonOrText(response, "KB execute");
+    return unwrapAtomixExecuteResponse(body, command);
   }
 
   async uploadFile(input: UploadFileInput): Promise<unknown> {
     const info = await stat(input.localPath);
     if (!info.isFile()) {
-      throw new Error(`kb_upload_file requires a file path, got ${JSON.stringify(input.localPath)}.`);
+      throw new Error(`kb_upload_file requires a local file path, got ${JSON.stringify(input.localPath)}.`);
     }
 
     const fileName = input.fileName?.trim() || basename(input.localPath);
@@ -58,7 +55,8 @@ export class KbClient {
       method: "POST",
       body: form,
     });
-    return readJsonOrText(response, "KB upload");
+    const body = await readJsonOrText(response, "KB upload");
+    return unwrapApiEnvelope(body, "KB upload");
   }
 
   async downloadFile(input: DownloadFileInput): Promise<DownloadFileResult> {
@@ -73,7 +71,9 @@ export class KbClient {
     const apiEnvelope = tryParseApiEnvelope(rawBody);
     if (apiEnvelope !== undefined) {
       const renderedBody = JSON.stringify(apiEnvelope, null, 2);
-      throw new Error(`KB download returned a JSON payload instead of file bytes: ${renderedBody}`);
+      throw new Error(
+        `KB download returned a JSON payload instead of file bytes: ${renderedBody}\nHint: Try \`kb_get_download_link\` with this code to inspect or download via URL.`,
+      );
     }
 
     const contentType = response.headers.get("content-type") ?? "application/octet-stream";
@@ -87,13 +87,6 @@ export class KbClient {
       size: rawBody.byteLength,
       contentType,
     };
-  }
-
-  async getDownloadLink(input: DownloadLinkInput): Promise<unknown> {
-    const response = await this.request(this.getFileDownloadLinkUrl(input.code, input.extractIs), {
-      method: "GET",
-    });
-    return readJsonOrText(response, "KB download link");
   }
 
   private async request(url: string, init: RequestInit): Promise<Response> {
@@ -120,15 +113,6 @@ export class KbClient {
     }
     return url.toString();
   }
-
-  private getFileDownloadLinkUrl(code: string, extractIs?: boolean): string {
-    const url = new URL("/openapi/partner/sage/file/downloadLink", this.config.executeUrl);
-    url.searchParams.set("code", code);
-    if (extractIs !== undefined) {
-      url.searchParams.set("extractIs", String(extractIs));
-    }
-    return url.toString();
-  }
 }
 
 function tryParseJson(text: string): unknown {
@@ -139,7 +123,7 @@ function tryParseJson(text: string): unknown {
   }
 }
 
-function buildAuthHeaders(token: string): Record<string, string> {
+export function buildAuthHeaders(token: string): Record<string, string> {
   const normalized = token.trim();
   if (normalized.startsWith("tk")) {
     return { Authorization: `Bearer ${normalized}` };
