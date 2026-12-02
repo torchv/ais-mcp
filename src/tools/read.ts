@@ -11,9 +11,10 @@ import {
 } from "../commands.js";
 import { READONLY_ANNOTATIONS, runAtomixCommand, type ToolContext } from "./common.js";
 
-function assertNoRemovedParams(
+function assertValidParams(
   toolName: string,
   input: Record<string, unknown>,
+  allowedKeys: ReadonlySet<string>,
   removed: Record<string, string>,
 ): void {
   for (const [param, guidance] of Object.entries(removed)) {
@@ -21,7 +22,17 @@ function assertNoRemovedParams(
       throw new Error(`${toolName}: parameter \`${param}\` has been removed. ${guidance}`);
     }
   }
+  const unknown = Object.keys(input).filter((key) => !allowedKeys.has(key) && input[key] !== undefined);
+  if (unknown.length > 0) {
+    throw new Error(
+      `${toolName}: unexpected parameter(s): ${unknown.map((k) => `\`${k}\``).join(", ")}. Allowed parameters: ${Array.from(allowedKeys).join(", ")}.`,
+    );
+  }
 }
+
+const LIST_REPOS_ALLOWED = new Set(["pageNo", "pageSize", "long"]);
+const LIST_PATH_ALLOWED = new Set(["path", "repoCode", "pageNo", "pageSize", "long"]);
+const SEARCH_ALLOWED = new Set(["query", "repoCode", "repo", "path", "file", "docCode", "codes", "mode", "topk"]);
 
 const LIST_REMOVED_PARAMS: Record<string, string> = {
   limit: "Use `pageNo` and `pageSize` for pagination instead.",
@@ -51,7 +62,7 @@ export function registerReadTools({ server, client, config }: ToolContext): void
     },
     async (input) =>
       runAtomixCommand(client, () => {
-        assertNoRemovedParams("kb_list_repos", input, LIST_REMOVED_PARAMS);
+        assertValidParams("kb_list_repos", input, LIST_REPOS_ALLOWED, LIST_REMOVED_PARAMS);
         return buildListReposCommand(input);
       }),
   );
@@ -83,7 +94,7 @@ export function registerReadTools({ server, client, config }: ToolContext): void
     },
     async (input) =>
       runAtomixCommand(client, () => {
-        assertNoRemovedParams("kb_list_path", input, LIST_REMOVED_PARAMS);
+        assertValidParams("kb_list_path", input, LIST_PATH_ALLOWED, LIST_REMOVED_PARAMS);
         return buildListPathCommand(input);
       }),
   );
@@ -140,7 +151,7 @@ export function registerReadTools({ server, client, config }: ToolContext): void
             .min(1)
             .optional()
             .describe(
-              "Restrict search by file pattern (pushed down to index-level `suffix`/`title` filters). Supported forms: `*.ext`, `name.ext`, `prefix*.ext`, `*suffix.ext`, `*part*.ext`, `prefix*`, `*suffix`, `*part*` (case-insensitive). Wildcard `?` and multi-star patterns like `??9*.pdf` or `a*b*c.pdf` are NOT supported.",
+              "Restrict search by file pattern, e.g. '*.pdf', 'readme.md', '*合同*.pdf' (case-insensitive; `?` and multi-star patterns are rejected by server).",
             ),
           docCode: z
             .string()
@@ -169,7 +180,7 @@ export function registerReadTools({ server, client, config }: ToolContext): void
     },
     async (input) =>
       runAtomixCommand(client, () => {
-        assertNoRemovedParams("kb_search", input, SEARCH_REMOVED_PARAMS);
+        assertValidParams("kb_search", input, SEARCH_ALLOWED, SEARCH_REMOVED_PARAMS);
         return buildSearchCommand(input, config.defaultRepoCode);
       }),
   );

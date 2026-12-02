@@ -194,37 +194,6 @@ export function buildTreeCommand(input: TreeInput): string {
   return parts.join(" ");
 }
 
-function validateSearchFilePattern(rawFile: string): void {
-  const glob = rawFile.trim();
-  if (!glob) {
-    return;
-  }
-  if (glob.includes("?")) {
-    throw new Error(
-      "kb_search: `file` does not support `?` wildcard. Supported forms: `*.ext`, `name.ext`, `prefix*.ext`, `*suffix.ext`, `*part*.ext`, `prefix*`, `*suffix`, `*part*`.",
-    );
-  }
-  const collapsed = glob.replace(/\*+/g, "*");
-  if (collapsed === "*" || collapsed === "*.*") {
-    return;
-  }
-  const lastDot = collapsed.lastIndexOf(".");
-  const hasDot = lastDot >= 0 && lastDot < collapsed.length - 1;
-  const suffixPart = hasDot ? collapsed.slice(lastDot + 1) : "";
-  if (hasDot && suffixPart.includes("*")) {
-    throw new Error(
-      "kb_search: `file` does not support wildcards in the file extension (e.g. `report.*`). Supported forms: `*.ext`, `name.ext`, `prefix*.ext`, `*suffix.ext`, `*part*.ext`, `prefix*`, `*suffix`, `*part*`.",
-    );
-  }
-  const targetPart = hasDot ? collapsed.slice(0, lastDot) : collapsed;
-  const core = targetPart.replace(/^\*+|\*+$/g, "");
-  if (core.includes("*")) {
-    throw new Error(
-      "kb_search: `file` does not support multi-star patterns (e.g. `a*b*c.pdf`). Supported forms: `*.ext`, `name.ext`, `prefix*.ext`, `*suffix.ext`, `*part*.ext`, `prefix*`, `*suffix`, `*part*`.",
-    );
-  }
-}
-
 export function buildSearchCommand(input: SearchInput, defaultRepoCode?: string): string {
   if (input.repoCode && input.repo) {
     throw new Error("kb_search: `repoCode` and `repo` are mutually exclusive. Provide at most one.");
@@ -238,11 +207,8 @@ export function buildSearchCommand(input: SearchInput, defaultRepoCode?: string)
   if (input.path !== undefined && input.path.trim().length > 256) {
     throw new Error("kb_search: `path` cannot exceed 256 characters.");
   }
-  if (input.file !== undefined) {
-    if (input.file.trim().length > 256) {
-      throw new Error("kb_search: `file` cannot exceed 256 characters.");
-    }
-    validateSearchFilePattern(input.file);
+  if (input.file !== undefined && input.file.trim().length > 256) {
+    throw new Error("kb_search: `file` cannot exceed 256 characters.");
   }
 
   const parts = ["kb", "search", "--query", quoteAtomixArg(input.query)];

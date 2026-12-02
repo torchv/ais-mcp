@@ -48,6 +48,13 @@ export function registerWriteTools({ server, client }: ToolContext): void {
             'kb_write_document: parameter `status` has been removed because AIS always publishes newly created documents immediately (`status: "draft"` is not supported). Omit `status`.',
           );
         }
+        const allowed = new Set(["name", "repoCode", "path", "html"]);
+        const unknown = Object.keys(raw).filter((key) => !allowed.has(key) && raw[key] !== undefined);
+        if (unknown.length > 0) {
+          throw new Error(
+            `kb_write_document: unexpected parameter(s): ${unknown.map((k) => `\`${k}\``).join(", ")}. Allowed parameters: name, repoCode, path, html.`,
+          );
+        }
         return buildWriteDocumentCommand(input);
       }),
   );
@@ -81,7 +88,10 @@ export function registerWriteTools({ server, client }: ToolContext): void {
           .optional()
           .describe("Set `true` ONLY when you intentionally want to replace every occurrence of `oldString`. Defaults to unique match."),
       },
-      annotations: WRITE_ANNOTATIONS,
+      annotations: {
+        ...WRITE_ANNOTATIONS,
+        destructiveHint: true,
+      },
     },
     async (input) => runAtomixCommand(client, () => buildEditDocumentCommand(input)),
   );

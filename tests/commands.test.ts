@@ -100,9 +100,6 @@ test("buildSearchCommand and buildSearchOntologyCommand enforce constraints", ()
   assert.doesNotThrow(() => buildSearchCommand({ query: "x", path: `  ${"a".repeat(256)}  ` }));
   assert.throws(() => buildSearchCommand({ query: "x", path: "a".repeat(257) }), /`path` cannot exceed 256/);
   assert.throws(() => buildSearchCommand({ query: "x", file: "b".repeat(257) }), /`file` cannot exceed 256/);
-  assert.throws(() => buildSearchCommand({ query: "x", file: "??9*.pdf" }), /\?.*wildcard/);
-  assert.throws(() => buildSearchCommand({ query: "x", file: "a*b*c.pdf" }), /multi-star/);
-  assert.throws(() => buildSearchCommand({ query: "x", file: "report.*" }), /extension/);
   assert.doesNotThrow(() => buildSearchCommand({ query: "x", file: "*合同*.pdf" }));
 });
 

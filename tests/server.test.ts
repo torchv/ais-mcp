@@ -182,6 +182,8 @@ test("removed parameters return targeted migration errors with isError=true with
       { name: "kb_list_path", args: { repoCode: "R1", sort: "name" }, expected: /sort.*removed/ },
       { name: "kb_search", args: { query: "AIS", page: 2 }, expected: /page.*topk/ },
       { name: "kb_search", args: { query: "AIS", pageSize: 20 }, expected: /pageSize.*topk/ },
+      { name: "kb_search", args: { query: "annual", repo_code: "FINANCE" }, expected: /unexpected parameter.*repo_code/i },
+      { name: "kb_list_repos", args: { foo: 1 }, expected: /unexpected parameter.*foo/i },
     ];
 
     for (const tc of cases) {
@@ -213,6 +215,10 @@ test("removed parameters return targeted migration errors with isError=true with
     return { success: true };
   });
   try {
+    const { tools } = await writeConn.client.listTools();
+    const editTool = tools.find((t) => t.name === "kb_edit_document");
+    assert.equal(editTool?.annotations?.destructiveHint, true);
+
     const writeDraft = await writeConn.client.callTool({
       name: "kb_write_document",
       arguments: { name: "repo/doc.md", html: "<p>hi</p>", status: "draft" },
@@ -220,6 +226,14 @@ test("removed parameters return targeted migration errors with isError=true with
     assert.equal(writeDraft.isError, true);
     const writeDraftText = (writeDraft.content as Array<{ type: string; text?: string }>)[0]?.text ?? "";
     assert.match(writeDraftText, /status.*removed|draft.*not supported/i);
+
+    const writeUnknown = await writeConn.client.callTool({
+      name: "kb_write_document",
+      arguments: { name: "repo/doc.md", html: "<p>hi</p>", repo_code: "R1" },
+    });
+    assert.equal(writeUnknown.isError, true);
+    const writeUnknownText = (writeUnknown.content as Array<{ type: string; text?: string }>)[0]?.text ?? "";
+    assert.match(writeUnknownText, /unexpected parameter.*repo_code/i);
     assert.equal(writeExecuted.length, 0);
   } finally {
     await writeConn.close();
