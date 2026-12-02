@@ -68,3 +68,33 @@ test("unwrapApiEnvelope throws on top-level success=false", () => {
     /KB upload failed \[403\]: forbidden/,
   );
 });
+
+test("unwrapAtomixExecuteResponse preserves errorDetails and matches recovery hints by reason", () => {
+  const payload = {
+    code: 500,
+    msg: "操作失败",
+    data: {
+      success: false,
+      command: "edit",
+      errorCode: "INVALID_ARGS",
+      errorMessage: "multiple occurrences found",
+      errorDetails: {
+        reason: "string_not_unique",
+        match_count: 3,
+      },
+    },
+  };
+
+  assert.throws(
+    () => unwrapAtomixExecuteResponse(payload, "kb edit ..."),
+    (error: unknown) => {
+      assert.ok(error instanceof AtomixCommandError);
+      assert.equal(error.errorCode, "INVALID_ARGS");
+      assert.equal(error.reason, "string_not_unique");
+      assert.match(error.message, /INVALID_ARGS\/string_not_unique/);
+      assert.match(error.message, /"match_count":3/);
+      assert.match(error.message, /replaceAll/);
+      return true;
+    },
+  );
+});

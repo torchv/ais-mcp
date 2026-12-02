@@ -1,25 +1,34 @@
 export class AtomixCommandError extends Error {
   readonly errorCode?: string;
+  readonly reason?: string;
   readonly command?: string;
   readonly hint?: string;
+  readonly details?: Record<string, unknown>;
   readonly rawResponse?: unknown;
 
   constructor(options: {
     message: string;
     errorCode?: string;
+    reason?: string;
     command?: string;
     hint?: string;
+    details?: Record<string, unknown>;
     rawResponse?: unknown;
   }) {
     const parts = [options.message];
+    if (options.details && Object.keys(options.details).length > 0) {
+      parts.push(`Details: ${JSON.stringify(options.details)}`);
+    }
     if (options.hint) {
       parts.push(`Hint: ${options.hint}`);
     }
     super(parts.join("\n"));
     this.name = "AtomixCommandError";
     this.errorCode = options.errorCode;
+    this.reason = options.reason;
     this.command = options.command;
     this.hint = options.hint;
+    this.details = options.details;
     this.rawResponse = options.rawResponse;
   }
 }
@@ -35,6 +44,8 @@ const RECOVERY_HINTS: Record<string, string> = {
     "`oldString` and `newString` are identical. Provide different replacement text.",
   missing_target:
     "Provide exactly one target identifier (`code` or `name`), not both and not neither.",
+  missing_string:
+    "Provide both `oldString` (non-empty) and `newString` (may be empty string to delete matched text).",
   APP_TOOL_DISABLED:
     "This AIS application policy disables the requested capability. Inform the user of the restriction and do not retry the same command.",
   missing_thread_context:
@@ -51,17 +62,27 @@ const RECOVERY_HINTS: Record<string, string> = {
     "A document or directory with the same name already exists. Use `kb_list_path` to disambiguate or choose a new name.",
   conflict:
     "A concurrent modification or version conflict occurred. Re-read the latest document content with `kb_read_document` before retrying.",
+  file_processing:
+    "The document is still being processed asynchronously. Wait a few seconds and retry `kb_read_document`.",
+  file_not_ready:
+    "The document has not finished initializing yet. Wait a few seconds and retry `kb_read_document`.",
 };
 
-export function getRecoveryHint(errorCode?: string): string | undefined {
-  if (!errorCode) {
-    return undefined;
+export function getRecoveryHint(errorCode?: string, reason?: string): string | undefined {
+  for (const key of [reason, errorCode]) {
+    if (!key) {
+      continue;
+    }
+    const exact = RECOVERY_HINTS[key];
+    if (exact) {
+      return exact;
+    }
+    const lower = RECOVERY_HINTS[key.toLowerCase()];
+    if (lower) {
+      return lower;
+    }
   }
-  const exact = RECOVERY_HINTS[errorCode];
-  if (exact) {
-    return exact;
-  }
-  return RECOVERY_HINTS[errorCode.toLowerCase()];
+  return undefined;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -72,16 +93,30 @@ function asNonEmptyString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
 }
 
+function extractErrorDetails(source: Record<string, unknown>): Record<string, unknown> | undefined {
+  const raw = source.errorDetails ?? source.error_details ?? source.details;
+  if (!isRecord(raw) || Object.keys(raw).length === 0) {
+    return undefined;
+  }
+  return raw;
+}
+
 /**
  * Unwraps an AIS HTTP `Result<AtomixCommandExecuteResp>` payload.
  *
  * AIS often returns HTTP 200 even when a command fails (`data.success === false` or top-level `success === false`).
- * This function detects those failures, throws `AtomixCommandError` with an actionable recovery hint,
- * and otherwise returns the normalized inner payload.
+ * This function detects those failures, throws `AtomixCommandError` preserving `errorDetails` and actionable hints,
+ * and otherwise returns the inner `AtomixCommandExecuteResp` payload.
  */
 export function unwrapAtomixExecuteResponse(payload: unknown, command: string): unknown {
   if (!isRecord(payload)) {
-    return payload;
+    throw new AtomixCommandError({
+      message: `KB command failed (${command}): unexpected non-JSON response from execute endpoint.`,
+      errorCode: "INVALID_RESPONSE",
+      command,
+      hint: "Verify `KB_EXECUTE_URL` points to an AIS instance and `KB_TOKEN` is valid (not redirected to a login HTML page).",
+      rawResponse: payload,
+    });
   }
 
   const topSuccess = payload.success;
@@ -94,6 +129,8 @@ export function unwrapAtomixExecuteResponse(payload: unknown, command: string): 
       return inner;
     }
     const errorCode = asNonEmptyString(inner.errorCode) ?? asNonEmptyString(inner.error_code) ?? topCode;
+    const errorDetails = extractErrorDetails(inner);
+    const reason = errorDetails ? asNonEmptyString(errorDetails.reason) : undefined;
     const errorMessage =
       asNonEmptyString(inner.errorMessage) ??
       asNonEmptyString(inner.error_message) ??
@@ -101,24 +138,31 @@ export function unwrapAtomixExecuteResponse(payload: unknown, command: string): 
       topMsg ??
       "Atomix command failed.";
     const commandName = asNonEmptyString(inner.command) ?? command;
-    const label = errorCode ? `[${errorCode}] ${errorMessage}` : errorMessage;
+    const tag = reason && reason !== errorCode ? `${errorCode ?? "ERROR"}/${reason}` : errorCode;
+    const label = tag ? `[${tag}] ${errorMessage}` : errorMessage;
     throw new AtomixCommandError({
       message: `KB command failed (${commandName}): ${label}`,
       errorCode,
+      reason,
       command: commandName,
-      hint: getRecoveryHint(errorCode),
+      details: errorDetails,
+      hint: getRecoveryHint(errorCode, reason),
       rawResponse: payload,
     });
   }
 
   if (topSuccess === false) {
+    const errorDetails = extractErrorDetails(payload);
+    const reason = errorDetails ? asNonEmptyString(errorDetails.reason) : undefined;
     const errorMessage = topMsg ?? "Atomix request failed.";
     const label = topCode ? `[${topCode}] ${errorMessage}` : errorMessage;
     throw new AtomixCommandError({
       message: `KB command failed (${command}): ${label}`,
       errorCode: topCode,
+      reason,
       command,
-      hint: getRecoveryHint(topCode),
+      details: errorDetails,
+      hint: getRecoveryHint(topCode, reason),
       rawResponse: payload,
     });
   }
@@ -131,15 +175,24 @@ export function unwrapAtomixExecuteResponse(payload: unknown, command: string): 
  */
 export function unwrapApiEnvelope(payload: unknown, label: string): unknown {
   if (!isRecord(payload)) {
-    return payload;
+    throw new AtomixCommandError({
+      message: `${label} failed: unexpected non-JSON response.`,
+      errorCode: "INVALID_RESPONSE",
+      hint: "Verify `KB_EXECUTE_URL` and `KB_TOKEN` (the server may have returned an HTML login/error page).",
+      rawResponse: payload,
+    });
   }
   if (payload.success === false) {
     const code = payload.code !== undefined ? String(payload.code) : undefined;
     const msg = asNonEmptyString(payload.msg) ?? asNonEmptyString(payload.message) ?? `${label} failed.`;
+    const details = extractErrorDetails(payload);
+    const reason = details ? asNonEmptyString(details.reason) : undefined;
     throw new AtomixCommandError({
       message: code ? `${label} failed [${code}]: ${msg}` : `${label} failed: ${msg}`,
       errorCode: code,
-      hint: getRecoveryHint(code),
+      reason,
+      details,
+      hint: getRecoveryHint(code, reason),
       rawResponse: payload,
     });
   }

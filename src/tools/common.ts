@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import type { KbConfig } from "../config.js";
+import { compactAtomixResult } from "../format.js";
 import type { KbClient } from "../kb-client.js";
 
 export interface ToolContext {
@@ -51,6 +52,7 @@ export async function runAction(action: () => Promise<unknown>): Promise<CallToo
 export async function runAtomixCommand(client: KbClient, buildCommand: () => string): Promise<CallToolResult> {
   return runAction(async () => {
     const command = buildCommand();
-    return client.execute(command);
+    const raw = await client.execute(command);
+    return compactAtomixResult(raw);
   });
 }

@@ -7,7 +7,7 @@ export function registerFileTools({ server, client, config }: ToolContext): void
     {
       title: "Download AIS File to Local Disk",
       description:
-        "Download a binary file or extracted text from AIS to a local path on the machine running this MCP server (intended for local STDIO usage). If download fails with a JSON error, fall back to `kb_get_download_link`.",
+        "Download a file or extracted markdown from AIS to a local path on the machine running this MCP server (intended for local STDIO usage). By default (when `extractIs` is omitted or `true`), AIS returns extracted `.md` text; pass `extractIs: false` explicitly to download the original uploaded binary file (e.g. `.docx`, `.pdf`). If download fails with an API error, fall back to `kb_get_download_link`.",
       inputSchema: {
         code: z.string().min(1).describe("Stable AIS document/file code."),
         localPath: z
@@ -17,7 +17,7 @@ export function registerFileTools({ server, client, config }: ToolContext): void
         extractIs: z
           .boolean()
           .optional()
-          .describe("`true` to download extracted clean markdown/text; `false` or omitted for the original file."),
+          .describe("`true` or omitted (default): download AIS-extracted `.md` content; `false`: download the original uploaded file."),
         overwrite: z
           .boolean()
           .optional()

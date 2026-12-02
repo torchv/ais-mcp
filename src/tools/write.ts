@@ -14,7 +14,7 @@ export function registerWriteTools({ server, client }: ToolContext): void {
     {
       title: "Create New AIS Document",
       description:
-        "Create a NEW AIS document (`kb write`). Only use when the target document does not yet exist — do NOT use to overwrite existing docs (use `kb_edit_document` instead). Provide EITHER `name` OR `repoCode`+`path`. IMPORTANT: `html` MUST be valid HTML (e.g. `<h1>Title</h1><p>...</p>`), NOT Markdown.",
+        "Create and immediately publish a NEW AIS document (`kb write`). New documents are published on creation (AIS does not keep drafts via `kb write`). Only use when the target document does not yet exist — do NOT use to overwrite existing docs (use `kb_edit_document` instead). Provide EITHER `name` OR `repoCode`+`path`. IMPORTANT: `html` MUST be valid HTML (e.g. `<h1>Title</h1><p>...</p>`), NOT Markdown.",
       inputSchema: {
         name: z
           .string()
@@ -39,7 +39,7 @@ export function registerWriteTools({ server, client }: ToolContext): void {
           .string()
           .min(1)
           .optional()
-          .describe("Optional document status (e.g. 'publish'). Omit unless the user explicitly asks to publish immediately."),
+          .describe("Optional legacy status field; AIS always publishes newly created documents immediately."),
       },
       annotations: WRITE_ANNOTATIONS,
     },

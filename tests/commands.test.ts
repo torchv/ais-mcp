@@ -22,11 +22,13 @@ function tokenizeLikeBackend(input: string): string[] {
   let inSingle = false;
   let inDouble = false;
   let escaping = false;
+  let hasToken = false;
 
   for (let i = 0; i < input.length; i += 1) {
     const ch = input[i]!;
     if (escaping) {
       current += ch;
+      hasToken = true;
       escaping = false;
       continue;
     }
@@ -36,22 +38,26 @@ function tokenizeLikeBackend(input: string): string[] {
     }
     if (ch === "'" && !inDouble) {
       inSingle = !inSingle;
+      hasToken = true;
       continue;
     }
     if (ch === '"' && !inSingle) {
       inDouble = !inDouble;
+      hasToken = true;
       continue;
     }
     if (/\s/.test(ch) && !inSingle && !inDouble) {
-      if (current.length > 0) {
+      if (hasToken) {
         tokens.push(current);
         current = "";
+        hasToken = false;
       }
       continue;
     }
     current += ch;
+    hasToken = true;
   }
-  if (current.length > 0) {
+  if (hasToken) {
     tokens.push(current);
   }
   return tokens;
@@ -119,6 +125,22 @@ test("buildEditDocumentCommand builds exact string replacement command and valid
   );
   assert.throws(() => buildEditDocumentCommand({ code: "1", oldString: "", newString: "b" }), /non-empty/);
   assert.throws(() => buildEditDocumentCommand({ code: "1", oldString: "same", newString: "same" }), /identical/);
+
+  const deleteSnippetCmd = buildEditDocumentCommand({
+    code: "DOC_DEL",
+    oldString: "<p>remove</p>",
+    newString: "",
+  });
+  assert.deepEqual(tokenizeLikeBackend(deleteSnippetCmd), [
+    "kb",
+    "edit",
+    "--code",
+    "DOC_DEL",
+    "--old-string",
+    "<p>remove</p>",
+    "--new-string",
+    "",
+  ]);
 });
 
 test("buildWriteDocumentCommand, buildReadDocumentCommand, and buildDownloadLinkCommand", () => {

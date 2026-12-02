@@ -145,7 +145,7 @@ export function registerReadTools({ server, client, config }: ToolContext): void
     {
       title: "Read AIS Document",
       description:
-        "Read the content of a specific AIS document (`kb cat`). Provide EITHER `code` (strongly preferred) OR `name` (e.g. 'repo/path/doc.md'), not both. ALWAYS read a document before editing it with `kb_edit_document`.",
+        "Read the content of a specific AIS document (`kb cat`). Provide EITHER `code` (strongly preferred) OR `name` (e.g. 'repo/path/doc.md'), not both. By default returns up to 500 lines; if the response indicates `truncated: true` or `has_more: true`, call again with `range: next_range` to read the remaining lines before drawing conclusions. ALWAYS read a document before editing it with `kb_edit_document`.",
       inputSchema: {
         code: z
           .string()

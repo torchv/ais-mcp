@@ -1,6 +1,9 @@
-import { openAsBlob } from "node:fs";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { createWriteStream, openAsBlob } from "node:fs";
+import { mkdir, stat } from "node:fs/promises";
 import { basename, dirname } from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import type { KbConfig } from "./config.js";
 import { unwrapApiEnvelope, unwrapAtomixExecuteResponse } from "./errors.js";
 
@@ -35,7 +38,7 @@ export class KbClient {
       },
       body: JSON.stringify({ command }),
     });
-    const body = await readJsonOrText(response, "KB execute");
+    const body = await readJsonStrict(response, "KB execute");
     return unwrapAtomixExecuteResponse(body, command);
   }
 
@@ -55,7 +58,7 @@ export class KbClient {
       method: "POST",
       body: form,
     });
-    const body = await readJsonOrText(response, "KB upload");
+    const body = await readJsonStrict(response, "KB upload");
     return unwrapApiEnvelope(body, "KB upload");
   }
 
@@ -67,24 +70,46 @@ export class KbClient {
       throw await buildHttpError(response, "KB download");
     }
 
-    const rawBody = new Uint8Array(await response.arrayBuffer());
-    const apiEnvelope = tryParseApiEnvelope(rawBody);
-    if (apiEnvelope !== undefined) {
-      const renderedBody = JSON.stringify(apiEnvelope, null, 2);
-      throw new Error(
-        `KB download returned a JSON payload instead of file bytes: ${renderedBody}\nHint: Try \`kb_get_download_link\` with this code to inspect or download via URL.`,
-      );
+    const contentType = response.headers.get("content-type") ?? "application/octet-stream";
+    const contentDisposition = response.headers.get("content-disposition");
+    const isAttachment = hasAttachmentDisposition(contentDisposition);
+
+    // Only treat JSON responses as API error envelopes when they are NOT marked as file attachments.
+    if (!isAttachment && isJsonContentType(contentType)) {
+      const rawText = await response.text();
+      const parsed = tryParseJsonObject(rawText);
+      if (parsed && looksLikeApiErrorEnvelope(parsed)) {
+        const renderedBody = JSON.stringify(parsed, null, 2);
+        throw new Error(
+          `KB download returned an API error payload instead of file bytes: ${renderedBody}\nHint: Try \`kb_get_download_link\` with this code to inspect or download via URL.`,
+        );
+      }
+      // Valid non-error JSON file without Content-Disposition: save directly.
+      const suggestedName = getSuggestedFileName(contentDisposition) ?? input.code;
+      const outputPath = await resolveDownloadPath(input.localPath, suggestedName, input.overwrite ?? false);
+      const bytes = Buffer.from(rawText, "utf8");
+      const size = await writeStreamToFile(Readable.from([bytes]), outputPath, input.overwrite ?? false);
+      return {
+        savedPath: outputPath,
+        fileName: basename(outputPath),
+        size,
+        contentType,
+      };
     }
 
-    const contentType = response.headers.get("content-type") ?? "application/octet-stream";
-    const suggestedName = getSuggestedFileName(response.headers.get("content-disposition")) ?? input.code;
+    const suggestedName = getSuggestedFileName(contentDisposition) ?? input.code;
     const outputPath = await resolveDownloadPath(input.localPath, suggestedName, input.overwrite ?? false);
-    await writeFile(outputPath, rawBody, { flag: input.overwrite ? "w" : "wx" });
+
+    if (!response.body) {
+      throw new Error("KB download returned an empty response body.");
+    }
+    const sourceStream = Readable.fromWeb(response.body as unknown as WebReadableStream);
+    const size = await writeStreamToFile(sourceStream, outputPath, input.overwrite ?? false);
 
     return {
       savedPath: outputPath,
       fileName: basename(outputPath),
-      size: rawBody.byteLength,
+      size,
       contentType,
     };
   }
@@ -115,14 +140,6 @@ export class KbClient {
   }
 }
 
-function tryParseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-}
-
 export function buildAuthHeaders(token: string): Record<string, string> {
   const normalized = token.trim();
   if (normalized.startsWith("tk")) {
@@ -134,60 +151,138 @@ export function buildAuthHeaders(token: string): Record<string, string> {
   return { token: normalized };
 }
 
-function tryParseApiEnvelope(body: Uint8Array): Record<string, unknown> | undefined {
-  const text = new TextDecoder().decode(body);
+export function hasAttachmentDisposition(contentDisposition: string | null): boolean {
+  if (!contentDisposition) {
+    return false;
+  }
+  return /(?:^|;)\s*attachment\b/i.test(contentDisposition) || /\bfilename\*?\s*=/i.test(contentDisposition);
+}
+
+function isJsonContentType(contentType: string): boolean {
+  return /\bapplication\/json\b|\+json\b/i.test(contentType);
+}
+
+function tryParseJson(text: string): { ok: true; value: unknown } | { ok: false } {
   try {
-    const parsed = JSON.parse(text);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {}
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function tryParseJsonObject(text: string): Record<string, unknown> | undefined {
+  const parsed = tryParseJson(text);
+  if (parsed.ok && parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value)) {
+    return parsed.value as Record<string, unknown>;
+  }
   return undefined;
 }
 
-async function readJsonOrText(response: Response, label: string): Promise<unknown> {
+export function looksLikeApiErrorEnvelope(obj: Record<string, unknown>): boolean {
+  if (obj.success === false) {
+    return true;
+  }
+  const hasCode = obj.code !== undefined && obj.code !== null;
+  const codeStr = hasCode ? String(obj.code) : "";
+  const hasNonSuccessCode = hasCode && codeStr !== "200" && codeStr !== "0";
+  const hasMessage = typeof obj.msg === "string" || typeof obj.message === "string";
+  return hasNonSuccessCode && hasMessage;
+}
+
+async function readJsonStrict(response: Response, label: string): Promise<unknown> {
   const rawBody = await response.text();
-  const body = tryParseJson(rawBody);
+  const parsed = tryParseJson(rawBody);
   if (!response.ok) {
-    const renderedBody = typeof body === "string" ? body : JSON.stringify(body, null, 2);
+    const renderedBody = parsed.ok ? JSON.stringify(parsed.value, null, 2) : rawBody.slice(0, 500);
     throw new Error(`${label} failed with HTTP ${response.status}: ${renderedBody}`);
   }
-  return body;
+  if (!parsed.ok) {
+    const contentType = response.headers.get("content-type") ?? "unknown";
+    const preview = rawBody.trim().slice(0, 200);
+    throw new Error(
+      `${label} received HTTP ${response.status} with non-JSON response (Content-Type: ${contentType}): ${preview}\nHint: Verify \`KB_EXECUTE_URL\` points to an AIS API endpoint and \`KB_TOKEN\` is valid (not redirected to an HTML login page).`,
+    );
+  }
+  return parsed.value;
 }
 
 async function buildHttpError(response: Response, label: string): Promise<Error> {
   const rawBody = await response.text();
-  const body = tryParseJson(rawBody);
-  const renderedBody = typeof body === "string" ? body : JSON.stringify(body, null, 2);
+  const parsed = tryParseJson(rawBody);
+  const renderedBody = parsed.ok ? JSON.stringify(parsed.value, null, 2) : rawBody.slice(0, 500);
   return new Error(`${label} failed with HTTP ${response.status}: ${renderedBody}`);
 }
 
-function getSuggestedFileName(contentDisposition: string | null): string | undefined {
+function safeDecodeFileName(rawName: string): string {
+  const trimmed = rawName.trim();
+  let decoded = trimmed;
+  if (/%[0-9A-Fa-f]{2}/.test(trimmed)) {
+    try {
+      decoded = decodeURIComponent(trimmed);
+    } catch {
+      decoded = trimmed;
+    }
+  }
+  return basename(decoded.replace(/\\/g, "/"));
+}
+
+export function getSuggestedFileName(contentDisposition: string | null): string | undefined {
   if (!contentDisposition) {
     return undefined;
   }
 
   const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(contentDisposition);
-  if (utf8Match) {
-    return decodeURIComponent(utf8Match[1]);
+  if (utf8Match?.[1]) {
+    return safeDecodeFileName(utf8Match[1]);
   }
 
   const quotedMatch = /filename="([^"]+)"/i.exec(contentDisposition);
-  if (quotedMatch) {
-    return quotedMatch[1];
+  if (quotedMatch?.[1]) {
+    return safeDecodeFileName(quotedMatch[1]);
   }
 
   const plainMatch = /filename=([^;]+)/i.exec(contentDisposition);
-  return plainMatch?.[1]?.trim();
+  if (plainMatch?.[1]) {
+    return safeDecodeFileName(plainMatch[1]);
+  }
+  return undefined;
+}
+
+async function writeStreamToFile(source: Readable, outputPath: string, overwrite: boolean): Promise<number> {
+  let byteCount = 0;
+  const counter = new Transform({
+    transform(chunk, _encoding, callback) {
+      byteCount += Buffer.isBuffer(chunk) ? chunk.byteLength : Buffer.byteLength(String(chunk));
+      callback(null, chunk);
+    },
+  });
+  const destination = createWriteStream(outputPath, { flags: overwrite ? "w" : "wx" });
+  await pipeline(source, counter, destination);
+  return byteCount;
 }
 
 async function resolveDownloadPath(localPath: string, suggestedName: string, overwrite: boolean): Promise<string> {
   try {
     const existing = await stat(localPath);
     if (existing.isDirectory()) {
-      return joinOutputPath(localPath, suggestedName);
+      const targetPath = joinOutputPath(localPath, suggestedName);
+      if (!overwrite) {
+        try {
+          await stat(targetPath);
+          throw new Error(`Download target already exists: ${targetPath}`);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+            throw error;
+          }
+        }
+      }
+      return targetPath;
     }
-  } catch {}
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Download target already exists:")) {
+      throw error;
+    }
+  }
 
   const targetDir = dirname(localPath);
   await mkdir(targetDir, { recursive: true });

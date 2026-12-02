@@ -18,7 +18,7 @@ export const SERVER_INSTRUCTIONS = [
   "4. Only call `kb_render_link` at the end when the user needs clickable KB links.",
   "",
   "Strict rules:",
-  "- `kb_write_document` is for creating NEW documents only; its `html` body MUST be valid HTML (not Markdown).",
+  "- `kb_write_document` creates AND immediately publishes a NEW document; its `html` body MUST be valid HTML (not Markdown).",
   "- For non-editable formats (.pdf/.xlsx/.docx), read the content first and create a semantic equivalent `.md` document with HTML body.",
   "- Delete (`kb_delete_document`), move (`kb_move_document`), copy (`kb_copy_document`), and publish (`kb_publish_document`) must ONLY run when explicitly requested by the user.",
   "- Prefer dedicated structured tools over `kb_execute_command`. Use `kb_execute_command` only as a fallback for newly added Atomix flags or commands.",
