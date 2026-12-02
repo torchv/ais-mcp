@@ -30,7 +30,7 @@ export function registerRawCommandTool({ server, client, config }: ToolContext):
       title: "Execute Raw Atomix KB Command (Fallback)",
       description: [
         "Fallback tool to execute a raw `kb <subcommand> ...` Atomix command string directly.",
-        "Prefer dedicated structured tools (`kb_search`, `kb_read_document`, `kb_edit_document`, etc.) whenever possible; use this tool only for newly introduced Atomix flags or commands not yet exposed as dedicated tools.",
+        "Prefer dedicated structured tools (`kb_search`, `kb_read_document`, `kb_edit_document`, etc.) whenever possible; use this tool only to pass newly added flags on subcommands allowed by the current mode.",
         "Run `kb_help` first if you need to check supported syntax.",
         MODE_SUMMARY[config.mode],
       ].join(" "),

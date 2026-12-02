@@ -150,6 +150,11 @@ export function registerWriteTools({ server, client }: ToolContext): void {
       inputSchema: {
         code: z.string().min(1).optional().describe("Stable document code to publish. Mutually exclusive with `name`."),
         name: z.string().min(1).optional().describe("Document path to publish. Mutually exclusive with `code`."),
+        ifMatch: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Optional ETag for optimistic concurrency control (`--if-match`)."),
       },
       annotations: {
         ...WRITE_ANNOTATIONS,

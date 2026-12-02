@@ -100,7 +100,7 @@ function parseArgs(argv: string[]): CliOptions {
 
 async function main(): Promise<void> {
   const cliOptions = parseArgs(process.argv.slice(2));
-  const config = loadConfig();
+  const config = loadConfig(process.env, cliOptions.transport);
   if (cliOptions.transport === "streamable-http") {
     await startStreamableHttpServer(config, {
       host: cliOptions.host,

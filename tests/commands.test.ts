@@ -5,6 +5,8 @@ import {
   buildEditDocumentCommand,
   buildListPathCommand,
   buildListReposCommand,
+  buildMoveCommand,
+  buildPublishCommand,
   buildReadDocumentCommand,
   buildSearchCommand,
   buildSearchOntologyCommand,
@@ -73,21 +75,27 @@ test("quoteAtomixArg round-trips HTML, quotes, backslashes, and newlines through
 
 test("buildListReposCommand and buildListPathCommand support pagination and long format", () => {
   assert.equal(
-    buildListReposCommand({ sort: "updated", limit: 20, pageNo: 2, pageSize: 10, long: true }),
-    "kb ls --sort updated --limit 20 --page_no 2 --page_size 10 -l",
+    buildListReposCommand({ sort: "updated", limit: 20, long: true }),
+    "kb ls --sort updated --limit 20 -l",
+  );
+  assert.equal(
+    buildListReposCommand({ sort: "name", pageNo: 2, pageSize: 10 }),
+    "kb ls --sort name --page_no 2 --page_size 10",
   );
   assert.equal(
     buildListPathCommand({ repoCode: "TEAM_DOCS", pageNo: 1, pageSize: 50 }),
     "kb ls --repo-code TEAM_DOCS --page_no 1 --page_size 50",
   );
+  assert.throws(() => buildListReposCommand({ limit: 20, pageSize: 10 }), /mutually exclusive/);
+  assert.throws(() => buildListPathCommand({ path: "a/b", limit: 20, pageNo: 2 }), /mutually exclusive/);
   assert.throws(() => buildListPathCommand({ path: "a/b", repoCode: "TEAM_DOCS" }), /exactly one/);
   assert.throws(() => buildListPathCommand({}), /exactly one/);
 });
 
 test("buildSearchCommand and buildSearchOntologyCommand enforce constraints", () => {
   assert.equal(
-    buildSearchCommand({ query: "发布流程", mode: "hybrid", topk: 10, page: 1, pageSize: 10 }, "DEFAULT_REPO"),
-    'kb search --query "发布流程" --repo-code DEFAULT_REPO --mode hybrid --topk 10 --page 1 --page-size 10',
+    buildSearchCommand({ query: "发布流程", mode: "hybrid", topk: 10 }, "DEFAULT_REPO"),
+    'kb search --query "发布流程" --repo-code DEFAULT_REPO --mode hybrid --topk 10',
   );
   assert.equal(
     buildSearchOntologyCommand({ query: "交易限额", topk: 5 }),
@@ -96,6 +104,25 @@ test("buildSearchCommand and buildSearchOntologyCommand enforce constraints", ()
   assert.throws(() => buildSearchCommand({ query: "x", repo: "a", repoCode: "b" }), /mutually exclusive/);
   assert.throws(() => buildSearchCommand({ query: "x", docCode: "1", codes: ["2"] }), /mutually exclusive/);
   assert.throws(() => buildSearchCommand({ query: "x", topk: 51 }), /exceed 50/);
+});
+
+test("buildReadDocumentCommand validates slice exclusivity and publish/move support ifMatch", () => {
+  assert.throws(
+    () => buildReadDocumentCommand({ code: "DOC1", range: "1:10", head: 5 }),
+    /mutually exclusive/,
+  );
+  assert.throws(
+    () => buildReadDocumentCommand({ code: "DOC1", head: 5, tail: 5 }),
+    /mutually exclusive/,
+  );
+  assert.equal(
+    buildPublishCommand({ code: "DOC1", ifMatch: "etag-123" }),
+    "kb publish --doc-code DOC1 --if-match etag-123",
+  );
+  assert.equal(
+    buildMoveCommand({ docCode: "DOC1", to: "repo/archive/doc.md", ifMatch: "etag-456" }),
+    "kb mv --doc-code DOC1 --to repo/archive/doc.md --if-match etag-456",
+  );
 });
 
 test("buildEditDocumentCommand builds exact string replacement command and validates inputs", () => {

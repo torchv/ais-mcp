@@ -127,8 +127,6 @@ export function registerReadTools({ server, client, config }: ToolContext): void
           .max(50)
           .optional()
           .describe("Maximum number of hits to return (1-50, server default 20)."),
-        page: z.number().int().positive().optional().describe("1-based page number for paginated results."),
-        pageSize: z.number().int().positive().optional().describe("Page size for paginated results."),
       },
       annotations: READONLY_ANNOTATIONS,
     },
@@ -168,9 +166,23 @@ export function registerReadTools({ server, client, config }: ToolContext): void
           .min(1)
           .optional()
           .describe("Document path, e.g. 'team-workspace/docs/guide.md'. Mutually exclusive with `code`."),
-        range: z.string().min(1).optional().describe("Line range slice in `start:end` format, e.g. '1:100'."),
-        head: z.number().int().positive().optional().describe("Read only the first N lines."),
-        tail: z.number().int().positive().optional().describe("Read only the last N lines."),
+        range: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Line range slice in `start:end` format, e.g. '1:100'. Mutually exclusive with `head` and `tail`."),
+        head: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe("Read only the first N lines. Mutually exclusive with `range` and `tail`."),
+        tail: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe("Read only the last N lines. Mutually exclusive with `range` and `head`."),
         lineNumbers: z.boolean().optional().describe("Prefix output lines with line numbers (`-n`)."),
         forEdit: z
           .boolean()

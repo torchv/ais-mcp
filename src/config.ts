@@ -1,4 +1,5 @@
 export type KbMode = "readonly" | "write" | "admin";
+export type KbTransport = "stdio" | "streamable-http";
 
 export interface KbConfig {
   executeUrl: string;
@@ -7,6 +8,7 @@ export interface KbConfig {
   extraHeaders: Record<string, string>;
   defaultRepoCode?: string;
   mode: KbMode;
+  enableLocalFileTools?: boolean;
 }
 
 const VALID_MODES = new Set<KbMode>(["readonly", "write", "admin"]);
@@ -113,7 +115,21 @@ export function normalizeExecuteUrl(rawUrl: string): string {
   return parsed.toString();
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): KbConfig {
+function parseOptionalBoolean(rawValue: string | undefined, envName: string): boolean | undefined {
+  const normalized = rawValue?.trim().toLowerCase();
+  if (!normalized) {
+    return undefined;
+  }
+  if (normalized === "true" || normalized === "1") {
+    return true;
+  }
+  if (normalized === "false" || normalized === "0") {
+    return false;
+  }
+  throw new Error(`Invalid ${envName} ${JSON.stringify(rawValue)}. Expected true or false.`);
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env, transport: KbTransport = "stdio"): KbConfig {
   const rawExecuteUrl = env.KB_EXECUTE_URL?.trim();
   if (!rawExecuteUrl) {
     throw new Error("Missing KB_EXECUTE_URL. Set it in the MCP server environment.");
@@ -130,6 +146,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): KbConfig {
   setHeaderIfAbsent(extraHeaders, "threadId", env.KB_THREAD_ID);
   setHeaderIfAbsent(extraHeaders, "taskId", env.KB_TASK_ID);
 
+  const explicitLocalFileTools = parseOptionalBoolean(env.KB_ENABLE_LOCAL_FILE_TOOLS, "KB_ENABLE_LOCAL_FILE_TOOLS");
+
   return {
     executeUrl: normalizeExecuteUrl(rawExecuteUrl),
     token,
@@ -137,5 +155,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): KbConfig {
     extraHeaders,
     defaultRepoCode: env.KB_DEFAULT_REPO_CODE?.trim() || undefined,
     mode: parseMode(env.KB_MODE?.trim()),
+    enableLocalFileTools: explicitLocalFileTools ?? transport === "stdio",
   };
 }

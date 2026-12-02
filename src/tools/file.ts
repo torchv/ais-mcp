@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { READONLY_ANNOTATIONS, runAction, WRITE_ANNOTATIONS, type ToolContext } from "./common.js";
+import { runAction, WRITE_ANNOTATIONS, type ToolContext } from "./common.js";
 
 export function registerFileTools({ server, client, config }: ToolContext): void {
   server.registerTool(
@@ -24,7 +24,7 @@ export function registerFileTools({ server, client, config }: ToolContext): void
           .describe("Allow overwriting an existing local file. Defaults to `false`."),
       },
       annotations: {
-        ...READONLY_ANNOTATIONS,
+        ...WRITE_ANNOTATIONS,
         idempotentHint: false,
       },
     },

@@ -34,8 +34,6 @@ export interface SearchInput {
   codes?: string[];
   mode?: "lex" | "sem" | "hybrid";
   topk?: number;
-  page?: number;
-  pageSize?: number;
 }
 
 export interface SearchOntologyInput {
@@ -86,12 +84,14 @@ export interface CreateDirectoryInput {
 export interface PublishInput {
   code?: string;
   name?: string;
+  ifMatch?: string;
 }
 
 export interface MoveInput {
   from?: string;
   docCode?: string;
   to: string;
+  ifMatch?: string;
 }
 
 export interface CopyInput {
@@ -168,7 +168,14 @@ function pushFlag(parts: string[], flag: string, value: string | number | undefi
   parts.push(flag, quoteAtomixArg(String(value)));
 }
 
+function validateLsPagination(label: string, input: { limit?: number; pageNo?: number; pageSize?: number }): void {
+  if (input.limit !== undefined && (input.pageNo !== undefined || input.pageSize !== undefined)) {
+    throw new Error(`${label}: \`limit\` is mutually exclusive with \`pageNo\`/\`pageSize\`.`);
+  }
+}
+
 export function buildListReposCommand(input: ListReposInput = {}): string {
+  validateLsPagination("kb_list_repos", input);
   const parts = ["kb", "ls"];
   pushFlag(parts, "--sort", input.sort);
   pushFlag(parts, "--limit", input.limit);
@@ -182,6 +189,7 @@ export function buildListReposCommand(input: ListReposInput = {}): string {
 
 export function buildListPathCommand(input: ListPathInput): string {
   ensureExclusiveIdentifier("kb_list_path", { path: input.path, repoCode: input.repoCode });
+  validateLsPagination("kb_list_path", input);
   const parts = ["kb", "ls"];
   if (input.path) {
     parts.push(quoteAtomixArg(input.path));
@@ -230,8 +238,6 @@ export function buildSearchCommand(input: SearchInput, defaultRepoCode?: string)
   }
   pushFlag(parts, "--mode", input.mode);
   pushFlag(parts, "--topk", input.topk);
-  pushFlag(parts, "--page", input.page);
-  pushFlag(parts, "--page-size", input.pageSize);
   return parts.join(" ");
 }
 
@@ -247,6 +253,12 @@ export function buildSearchOntologyCommand(input: SearchOntologyInput): string {
 
 export function buildReadDocumentCommand(input: ReadDocumentInput): string {
   ensureExclusiveIdentifier("kb_read_document", { code: input.code, name: input.name });
+  const sliceCount = [input.range !== undefined && input.range !== "", input.head !== undefined, input.tail !== undefined].filter(
+    Boolean,
+  ).length;
+  if (sliceCount > 1) {
+    throw new Error("kb_read_document: `range`, `head`, and `tail` are mutually exclusive. Provide at most one.");
+  }
   const parts = ["kb", "cat"];
   pushFlag(parts, "--code", input.code);
   pushFlag(parts, "--name", input.name);
@@ -347,6 +359,7 @@ export function buildPublishCommand(input: PublishInput): string {
   const parts = ["kb", "publish"];
   pushFlag(parts, "--doc-code", input.code);
   pushFlag(parts, "--name", input.name);
+  pushFlag(parts, "--if-match", input.ifMatch);
   return parts.join(" ");
 }
 
@@ -356,6 +369,7 @@ export function buildMoveCommand(input: MoveInput): string {
   pushFlag(parts, "--from", input.from);
   pushFlag(parts, "--doc-code", input.docCode);
   pushFlag(parts, "--to", input.to);
+  pushFlag(parts, "--if-match", input.ifMatch);
   return parts.join(" ");
 }
 

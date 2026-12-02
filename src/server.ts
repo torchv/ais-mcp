@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { KbConfig } from "./config.js";
-import { SERVER_INSTRUCTIONS } from "./instructions.js";
+import { buildServerInstructions } from "./instructions.js";
 import { KbClient } from "./kb-client.js";
 import { registerAdminTools } from "./tools/admin.js";
 import { registerFileTools } from "./tools/file.js";
@@ -29,13 +29,15 @@ export function createKbServer(config: KbConfig, client: KbClient = new KbClient
       version: SERVER_VERSION,
     },
     {
-      instructions: SERVER_INSTRUCTIONS,
+      instructions: buildServerInstructions(config.mode),
     },
   );
 
   const ctx = { server, client, config };
   registerReadTools(ctx);
-  registerFileTools(ctx);
+  if (config.enableLocalFileTools !== false) {
+    registerFileTools(ctx);
+  }
 
   if (config.mode === "write" || config.mode === "admin") {
     registerWriteTools(ctx);
