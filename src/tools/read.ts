@@ -93,8 +93,20 @@ export function registerReadTools({ server, client, config }: ToolContext): void
           .min(1)
           .optional()
           .describe("Filter by repository name. Mutually exclusive with `repoCode`."),
-        path: z.string().min(1).optional().describe("Restrict search to a folder path prefix, e.g. 'process/'."),
-        file: z.string().min(1).optional().describe("Restrict search by file glob pattern, e.g. '*.md'."),
+        path: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            "Restrict search by folder path (pushed down to index-level `pathTitle` contains filter). With `repo`/`repoCode`, pass an in-repo path like 'docs/process'; without `repo`/`repoCode`, prefix with repo name or code like 'team-workspace/docs/process'.",
+          ),
+        file: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            "Restrict search by file glob pattern (pushed down to index-level `suffix`/`title` filters), e.g. '*.pdf', 'readme.md', '*合同*.pdf'.",
+          ),
         docCode: z
           .string()
           .min(1)
