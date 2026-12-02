@@ -51,7 +51,7 @@ export function registerWriteTools({ server, client }: ToolContext): void {
     {
       title: "Edit Existing AIS Document",
       description:
-        "Perform targeted string replacement on an existing AIS document (`kb edit --old-string ... --new-string ...`). ALWAYS call `kb_read_document` first and pick a unique continuous substring from the returned HTML/text. Provide EITHER `code` (preferred) OR `name`, not both. Fails with `string_not_found` or `string_not_unique` if the match is missing or ambiguous.",
+        "Perform targeted string replacement on an existing AIS document (`kb edit --old-string ... --new-string ...`). ALWAYS call `kb_read_document(..., forEdit: true)` first so you receive the latest editable source (prioritizing edit/draft state and raw HTML) and pick an exact unique substring. Provide EITHER `code` (preferred) OR `name`, not both. Fails with `string_not_found` or `string_not_unique` if the match is missing or ambiguous.",
       inputSchema: {
         code: z
           .string()

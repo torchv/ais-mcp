@@ -145,7 +145,7 @@ export function registerReadTools({ server, client, config }: ToolContext): void
     {
       title: "Read AIS Document",
       description:
-        "Read the content of a specific AIS document (`kb cat`). Provide EITHER `code` (strongly preferred) OR `name` (e.g. 'repo/path/doc.md'), not both. By default returns up to 500 lines; if the response indicates `truncated: true` or `has_more: true`, call again with `range: next_range` to read the remaining lines before drawing conclusions. ALWAYS read a document before editing it with `kb_edit_document`.",
+        "Read the content of a specific AIS document (`kb cat`). Provide EITHER `code` (strongly preferred) OR `name` (e.g. 'repo/path/doc.md'), not both. By default returns a reading view (HTML converted to Markdown) up to 500 lines; if `truncated: true` or `has_more: true`, call again with `range: next_range` to read remaining lines. Before calling `kb_edit_document`, set `forEdit: true` to confirm the latest editable source (prioritizes edit/draft state and raw HTML; may fall back to published version or Markdown, always logically the latest).",
       inputSchema: {
         code: z
           .string()
@@ -161,6 +161,12 @@ export function registerReadTools({ server, client, config }: ToolContext): void
         head: z.number().int().positive().optional().describe("Read only the first N lines."),
         tail: z.number().int().positive().optional().describe("Read only the last N lines."),
         lineNumbers: z.boolean().optional().describe("Prefix output lines with line numbers (`-n`)."),
+        forEdit: z
+          .boolean()
+          .optional()
+          .describe(
+            "Pre-edit confirmation mode (`--for-edit`): matches `kb_edit_document` version resolution (prioritizes edit/draft state over published) and returns raw HTML without Markdown conversion (may return published version/Markdown when no draft or HTML exists, always logically the latest). Use this before `kb_edit_document`.",
+          ),
       },
       annotations: READONLY_ANNOTATIONS,
     },

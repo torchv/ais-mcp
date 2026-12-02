@@ -14,7 +14,7 @@ export const SERVER_INSTRUCTIONS = [
   "Default workflow:",
   "1. For business concepts, entity relationships, metrics, or rules, call `kb_search_ontology` first, then read cited docs with `kb_read_document`.",
   "2. To locate content, start with `kb_list_repos`, `kb_list_path`, `kb_tree`, or `kb_search`.",
-  "3. Before ANY edit, read the current document with `kb_read_document` and make minimal targeted edits via `kb_edit_document`.",
+  "3. Before ANY edit, read the latest editable source with `kb_read_document(..., forEdit: true)` (prioritizes edit state and raw HTML) and make minimal targeted edits via `kb_edit_document`.",
   "4. Only call `kb_render_link` at the end when the user needs clickable KB links.",
   "",
   "Strict rules:",

@@ -51,6 +51,7 @@ export interface ReadDocumentInput {
   head?: number;
   tail?: number;
   lineNumbers?: boolean;
+  forEdit?: boolean;
 }
 
 export interface DownloadLinkInput {
@@ -255,6 +256,9 @@ export function buildReadDocumentCommand(input: ReadDocumentInput): string {
   pushFlag(parts, "--tail", input.tail);
   if (input.lineNumbers) {
     parts.push("-n");
+  }
+  if (input.forEdit) {
+    parts.push("--for-edit");
   }
   return parts.join(" ");
 }

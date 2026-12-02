@@ -149,6 +149,10 @@ test("buildWriteDocumentCommand, buildReadDocumentCommand, and buildDownloadLink
     "kb download_link --code DOC_1 --extract-is false",
   );
   assert.equal(buildDownloadLinkCommand({ code: "DOC_1" }), "kb download_link --code DOC_1");
+  assert.equal(
+    buildReadDocumentCommand({ code: "DOC_1", forEdit: true, lineNumbers: true }),
+    "kb cat --code DOC_1 -n --for-edit",
+  );
   assert.throws(() => buildReadDocumentCommand({}), /exactly one/);
   assert.throws(() => buildWriteDocumentCommand({ repoCode: "R1", html: "<p>hi</p>" }), /together/);
   assert.throws(

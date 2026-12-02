@@ -35,7 +35,7 @@ export class AtomixCommandError extends Error {
 
 const RECOVERY_HINTS: Record<string, string> = {
   string_not_found:
-    "Re-read the document with `kb_read_document` and verify the exact text, HTML tags, and whitespace before retrying `kb_edit_document`.",
+    "Re-read the document with `kb_read_document(..., forEdit: true)` to get the latest editable raw HTML/source and verify exact tags and whitespace before retrying `kb_edit_document`.",
   string_not_unique:
     "Provide a longer, unique `oldString` with surrounding context, or explicitly set `replaceAll: true` if every occurrence should be replaced.",
   empty_old_string:
